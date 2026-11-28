@@ -1072,6 +1072,11 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
         return handleSwitchTag(tag, mode: mode)
     }
 
+    /// Cycle desktops with a Dock gesture so the focused app never receives a synthetic key.
+    func switchUsingGesture(to target: Space, from current: Space, spaces: [Space]) {
+        _ = execute(.gestureDirect(target: target, current: current, mode: .instant), spaces: spaces)
+    }
+
     /// Switch to a space by its ID. Called by AppDelegate for "switch back" functionality
     /// and for AppleScript switch commands.
     /// - Parameter spaces: the spaces to switch within; defaults to the spaces shown

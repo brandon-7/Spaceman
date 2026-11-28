@@ -15,7 +15,11 @@
 		51E05D46B347497D8CA2D991 /* DisplayGeometryUtilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45FBDB664EC847B1A8874E8A /* DisplayGeometryUtilities.swift */; };
 		53A56E17092ACF887E1B46F5 /* SpaceNameStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4EB8773F2764BC7A1C695B7 /* SpaceNameStore.swift */; };
 		5E8A63A01D2F4B6C8E9F0A12 /* SwitchCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E8A63A01D2F4B6C8E9F0A11 /* SwitchCommands.swift */; };
+		7A1C0DE0A1B2C3D4E5F60012 /* WorkspaceHotkeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60011 /* WorkspaceHotkeys.swift */; };
+		7A1C0DE0A1B2C3D4E5F60002 /* WindowMover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60001 /* WindowMover.swift */; };
 		709A151B3432769701825254 /* SpaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0F9A49EF2025B97049F7053 /* SpaceTests.swift */; };
+		7A1C0DE0A1B2C3D4E5F60014 /* WorkspaceHotkeysTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60013 /* WorkspaceHotkeysTests.swift */; };
+		7A1C0DE0A1B2C3D4E5F60004 /* WindowMoverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60003 /* WindowMoverTests.swift */; };
 		96356224D363C59D464B5D8D /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = ED480E85F666F5E94CCE8DB1 /* Foundation.framework */; };
 		9A6DE94BB0D75559B9039ABA /* SpaceFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DCE20A6B4C0E9E494935DB8 /* SpaceFilter.swift */; };
 		A2B3C4D5E6F7A8B9C0D1E2F3 /* EnumRawValueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3C4D5E6F7A8B9C0D1E2F3A4 /* EnumRawValueTests.swift */; };
@@ -103,6 +107,8 @@
 		4C02BD6C2C0894DC00F07491 /* Scriptable.sdef */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xml; path = Scriptable.sdef; sourceTree = "<group>"; };
 		4C02BD6E2C0894F500F07491 /* RefreshCommand.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RefreshCommand.swift; sourceTree = "<group>"; };
 		5E8A63A01D2F4B6C8E9F0A11 /* SwitchCommands.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SwitchCommands.swift; sourceTree = "<group>"; };
+		7A1C0DE0A1B2C3D4E5F60011 /* WorkspaceHotkeys.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WorkspaceHotkeys.swift; sourceTree = "<group>"; };
+		7A1C0DE0A1B2C3D4E5F60001 /* WindowMover.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WindowMover.swift; sourceTree = "<group>"; };
 		719549613DB6F90CC9C0CA21 /* SpacemanTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SpacemanTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		83aceb7abcc84df3a6e43b0e /* DisplayOrderingTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = DisplayOrderingTests.swift; path = SpacemanTests/DisplayOrderingTests.swift; sourceTree = "<group>"; };
 		8DCE20A6B4C0E9E494935DB8 /* SpaceFilter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpaceFilter.swift; sourceTree = "<group>"; };
@@ -112,6 +118,8 @@
 		B3C4D5E6F7A8B9C0D1E2F3A4 /* EnumRawValueTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = EnumRawValueTests.swift; path = SpacemanTests/EnumRawValueTests.swift; sourceTree = "<group>"; };
 		B3C4D5E6F7A8B9C0D1E2F3A5 /* EnumBehaviorTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = EnumBehaviorTests.swift; path = SpacemanTests/EnumBehaviorTests.swift; sourceTree = "<group>"; };
 		C0F9A49EF2025B97049F7053 /* SpaceTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SpaceTests.swift; path = SpacemanTests/SpaceTests.swift; sourceTree = "<group>"; };
+		7A1C0DE0A1B2C3D4E5F60013 /* WorkspaceHotkeysTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WorkspaceHotkeysTests.swift; path = SpacemanTests/WorkspaceHotkeysTests.swift; sourceTree = "<group>"; };
+		7A1C0DE0A1B2C3D4E5F60003 /* WindowMoverTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WindowMoverTests.swift; path = SpacemanTests/WindowMoverTests.swift; sourceTree = "<group>"; };
 		D785231ADF191B85D480D30A /* SpaceNameResolutionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SpaceNameResolutionTests.swift; path = SpacemanTests/SpaceNameResolutionTests.swift; sourceTree = "<group>"; };
 		D88608BA21ADA7494CB81807 /* SpaceNameInfoTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SpaceNameInfoTests.swift; path = SpacemanTests/SpaceNameInfoTests.swift; sourceTree = "<group>"; };
 		AD9E1F7CC2A73A889E474E2B /* LegacyMigrationsTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LegacyMigrationsTests.swift; path = SpacemanTests/LegacyMigrationsTests.swift; sourceTree = "<group>"; };
@@ -236,6 +244,8 @@
 				E7B1C2D3E4F5A6B7C8D9E0F2 /* SpaceNameStoreTests.swift */,
 				E7A1B2C3D4E5F6A7B8C9D0E2 /* SpaceObserverIntegrationTests.swift */,
 				C0F9A49EF2025B97049F7053 /* SpaceTests.swift */,
+				7A1C0DE0A1B2C3D4E5F60013 /* WorkspaceHotkeysTests.swift */,
+				7A1C0DE0A1B2C3D4E5F60003 /* WindowMoverTests.swift */,
 				E763711F2FB21DAC00D05885 /* SwitchStrategyTests.swift */,
 			);
 			name = SpacemanTests;
@@ -336,6 +346,8 @@
 				E8733506256B57400012586E /* SpaceObserver.swift */,
 				E7A066222C7F65F1002DFC52 /* SwitchOrchestrator.swift */,
 				5E8A63A01D2F4B6C8E9F0A11 /* SwitchCommands.swift */,
+				7A1C0DE0A1B2C3D4E5F60011 /* WorkspaceHotkeys.swift */,
+				7A1C0DE0A1B2C3D4E5F60001 /* WindowMover.swift */,
 				E76371212FB273BC00D05885 /* SwitchStrategizer.swift */,
 			);
 			path = Helpers;
@@ -530,6 +542,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				709A151B3432769701825254 /* SpaceTests.swift in Sources */,
+				7A1C0DE0A1B2C3D4E5F60014 /* WorkspaceHotkeysTests.swift in Sources */,
+				7A1C0DE0A1B2C3D4E5F60004 /* WindowMoverTests.swift in Sources */,
 				E76371202FB21DAC00D05885 /* SwitchStrategyTests.swift in Sources */,
 				F67105E91D29DA62516E5958 /* SpaceNameInfoTests.swift in Sources */,
 				FA393181011BC446EC44F203 /* LegacyMigrationsTests.swift in Sources */,
@@ -558,6 +572,8 @@
 				223A505FE3CA436D973D9FD9 /* VisibleSpacesMode.swift in Sources */,
 				4C02BD6F2C0894F500F07491 /* RefreshCommand.swift in Sources */,
 				5E8A63A01D2F4B6C8E9F0A12 /* SwitchCommands.swift in Sources */,
+				7A1C0DE0A1B2C3D4E5F60012 /* WorkspaceHotkeys.swift in Sources */,
+				7A1C0DE0A1B2C3D4E5F60002 /* WindowMover.swift in Sources */,
 				E74906062FD601300026B8D5 /* LegacyMigrations.swift in Sources */,
 				E70044AC2E7F6584001C7295 /* RowLayout.swift in Sources */,
 				E73504B42CAD14BE007F62B5 /* IconWidth.swift in Sources */,

@@ -480,6 +480,7 @@ struct PreferencesView: View {
 
     // MARK: - Switching pane
     @AppStorage("switchingMode") private var switchingMode = SwitchingMode.smooth.rawValue
+    @AppStorage("workspaceHotkeys") private var workspaceHotkeys = false
 
     private var isGestureMode: Bool {
         switchingMode != SwitchingMode.smooth.rawValue
@@ -507,6 +508,11 @@ struct PreferencesView: View {
                 switchBackShortcutRecorder
             }
             .padding(.bottom, 6)
+            Toggle(isOn: $workspaceHotkeys) {
+                Text("Workspace hotkeys")
+                Text("⌥Tab cycles desktops, ⌥1–9 switches spaces, and ⌥⇧1–9 moves the focused window.")
+            }
+                .padding(.bottom, 6)
             HStack(spacing: 8) {
                 Button {
                     openMissionControlShortcuts()

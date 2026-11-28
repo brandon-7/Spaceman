@@ -15,6 +15,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @AppStorage("autoRefreshSpaces") private var autoRefreshSpaces = false
     @AppStorage("autoShrink") private var autoShrink = true
     @AppStorage("mainDisplayOnly") private var mainDisplayOnly = false
+    @AppStorage("workspaceHotkeys") private var workspaceHotkeys = false
+    private var workspaceHotkeysApplied: Bool?
+    private let windowMover = WindowMover()
+    private lazy var registeredWorkspaceHotkeys = WorkspaceHotkeys { [weak self] action in
+        self?.handleWorkspaceHotkey(action)
+    }
 
     private var iconCreator: IconCreator!
     private var statusBar: StatusBar!
@@ -87,6 +93,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             selector: #selector(autoRefreshSettingChanged),
             name: UserDefaults.didChangeNotification,
             object: nil)
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(workspaceHotkeysSettingChanged),
+            name: UserDefaults.didChangeNotification,
+            object: nil)
     }
 
     private func startAutoRefreshTimer() {
@@ -102,6 +113,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         autoRefreshTimer = nil
     }
 
+    @objc private func workspaceHotkeysSettingChanged() {
+        applyWorkspaceHotkeysSetting()
+    }
+
     @objc private func autoRefreshSettingChanged() {
         if autoRefreshSpaces && autoRefreshTimer == nil {
             startAutoRefreshTimer()
@@ -111,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ aNotification: Notification) {
-        // Insert code here to tear down your application
+        registeredWorkspaceHotkeys.stop()
     }
 
     // MARK: - Public Methods for Scripts/Shortcuts
@@ -147,6 +162,81 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         KeyboardShortcuts.onKeyUp(for: .switchBack) { [weak self] in
             self?.switchToPreviousSpace()
         }
+        applyWorkspaceHotkeysSetting()
+    }
+
+    // MARK: - Workspace hotkeys
+
+    private func applyWorkspaceHotkeysSetting() {
+        guard workspaceHotkeys != workspaceHotkeysApplied else { return }
+        workspaceHotkeysApplied = workspaceHotkeys
+        if workspaceHotkeys {
+            registeredWorkspaceHotkeys.start()
+        } else {
+            registeredWorkspaceHotkeys.stop()
+        }
+    }
+
+    private func handleWorkspaceHotkey(_ action: WorkspaceHotkeys.Action) {
+        switch action {
+        case .cycleSpaces:
+            cycleSpaces()
+        case .switchToSpace(let number):
+            switchToSpace(number: number)
+        case .moveWindowToSpace(let number):
+            moveFocusedWindow(toSpaceNumber: number)
+        }
+    }
+
+    private func cycleSpaces() {
+        let focusedDisplayID = SwitchOrchestrator.focusedDisplayID(from: currentSpaces)
+        let activeSpaces = currentSpaces.filter { $0.isCurrentSpace }
+        guard let current = activeSpaces.first(where: { $0.displayID == focusedDisplayID })
+            ?? activeSpaces.first else { return }
+
+        let desktops = currentSpaces.filter { $0.displayID == current.displayID && !$0.isFullScreen }
+        guard !desktops.isEmpty else { return }
+        let target = desktops.first(where: { $0.spaceNumber > current.spaceNumber }) ?? desktops[0]
+        guard target.spaceID != current.spaceID else { return }
+        statusBar.switchUsingGesture(to: target, from: current, spaces: currentSpaces)
+    }
+
+    /// Switch to a space by its global number, as shown in the menu bar.
+    private func switchToSpace(number: Int) {
+        guard let target = currentSpaces.first(where: { $0.spaceNumber == number }) else {
+            statusBar.flashStatusBar()
+            return
+        }
+        if target.isCurrentSpace { return }
+        if !statusBar.switchToSpaceByID(target.spaceID, spaces: currentSpaces) {
+            statusBar.flashStatusBar()
+        }
+    }
+
+    /// Move the focused window to a space by its global number, and follow it there.
+    private func moveFocusedWindow(toSpaceNumber number: Int) {
+        let spaces = currentSpaces
+        let result = WindowMover.resolveTarget(
+            number: number, spaces: spaces,
+            focusedDisplayID: SwitchOrchestrator.focusedDisplayID(from: spaces))
+        let target: Space
+        switch result {
+        case .success(let space):
+            target = space
+        case .failure(.alreadyThere):
+            return
+        case .failure:
+            statusBar.flashStatusBar()
+            return
+        }
+        windowMover.moveFocusedWindow(
+            switchToTarget: { [weak self] in
+                // Only keyboard-shortcut switching carries a held window; gestures do not.
+                self?.statusBar.switchToSpaceByID(target.spaceID, mode: .smooth, spaces: spaces) ?? false
+            },
+            onFailure: { [weak self] in
+                self?.statusBar.flashStatusBar()
+            })
     }
 
     /// Switch to the space that was current before this one.

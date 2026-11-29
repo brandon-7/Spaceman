@@ -51,6 +51,8 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
     private var updaterController: SPUStandardUpdaterController!
     private var aboutView: NSHostingView<AboutView>!
     private var missingShortcutBalloon: NSPopover?
+    let workspacePreviews = WorkspacePreviews()
+    private var workspacePicker: WorkspacePicker?
     private var quickRenamePanel: NSPanel?
     private static let clickLog = Logger(
         subsystem: Constants.AppInfo.bundleId, category: "click")
@@ -608,6 +610,25 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
 
     @objc func quickRenameCurrentSpace(_ sender: AnyObject) {
         showQuickRenamePanel()
+    }
+
+    func showWorkspacePicker() {
+        workspacePicker?.close()
+        let picker = WorkspacePicker(spaces: currentSpaces.filter { !$0.isFullScreen }, previews: workspacePreviews) { [weak self] selected in
+            guard let self, let target = self.currentSpaces.first(where: { $0.spaceID == selected.spaceID }),
+                  !target.isCurrentSpace else { return }
+            let displayID = SwitchOrchestrator.focusedDisplayID(from: self.currentSpaces)
+            if target.displayID == displayID,
+               let current = self.currentSpaces.first(where: { $0.displayID == displayID && $0.isCurrentSpace }) {
+                self.switchUsingGesture(to: target, from: current, spaces: self.currentSpaces)
+            } else {
+                _ = self.switchToSpaceByID(target.spaceID, spaces: self.currentSpaces)
+            }
+        }
+        workspacePreviews.didChange = { [weak picker] in picker?.updatePreview() }
+        workspacePicker = picker
+        picker.center()
+        picker.makeKeyAndOrderFront(nil)
     }
 
     func showQuickRenamePanel() {

@@ -11,9 +11,12 @@
 #pragma clang diagnostic ignored "-Wpch-date-time"
 
 #import <Foundation/Foundation.h>
+#import <ApplicationServices/ApplicationServices.h>
 
 int _CGSDefaultConnection();
 CFArrayRef CGSCopyManagedDisplaySpaces(int conn);
+CFArrayRef CGSCopySpacesForWindows(int conn, int mask, CFArrayRef windows);
+AXError _AXUIElementGetWindow(AXUIElementRef window, CGWindowID *windowID);
 id CGSCopyActiveMenuBarDisplayIdentifier(int conn);
 
 static inline NSString *compilationDate(void) {

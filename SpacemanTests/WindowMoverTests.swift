@@ -96,7 +96,7 @@ final class WindowMoverTests: XCTestCase {
             (CGPoint(x: 2, y: 0), "AXTextField"),
             (CGPoint(x: 3, y: 0), "AXToolbar"),
         ]
-        XCTAssertEqual(WindowMover.chooseGrabPoint(probes), CGPoint(x: 3, y: 0))
+        XCTAssertEqual(WindowMover.grabPoints(probes, centerX: 2).first, CGPoint(x: 3, y: 0))
     }
 
     func testChooseGrabPoint_SkipsOtherWindows() {
@@ -104,15 +104,15 @@ final class WindowMoverTests: XCTestCase {
             (CGPoint(x: 1, y: 0), "AXOtherWindow"),
             (CGPoint(x: 2, y: 0), "AXWindow"),
         ]
-        XCTAssertEqual(WindowMover.chooseGrabPoint(probes), CGPoint(x: 2, y: 0))
+        XCTAssertEqual(WindowMover.grabPoints(probes, centerX: 2).first, CGPoint(x: 2, y: 0))
     }
 
-    func testChooseGrabPoint_AllHitTestsFailedUsesFirst() {
+    func testChooseGrabPoint_AllHitTestsFailedSkipsDrag() {
         let probes: [(point: CGPoint, role: String?)] = [
             (CGPoint(x: 1, y: 0), nil),
             (CGPoint(x: 2, y: 0), nil),
         ]
-        XCTAssertEqual(WindowMover.chooseGrabPoint(probes), CGPoint(x: 1, y: 0))
+        XCTAssertNil(WindowMover.grabPoints(probes, centerX: 2).first)
     }
 
     func testChooseGrabPoint_OnlyControlsMeansNoSafeSpot() {
@@ -120,11 +120,11 @@ final class WindowMoverTests: XCTestCase {
             (CGPoint(x: 1, y: 0), "AXButton"),
             (CGPoint(x: 2, y: 0), nil),
         ]
-        XCTAssertNil(WindowMover.chooseGrabPoint(probes))
+        XCTAssertNil(WindowMover.grabPoints(probes, centerX: 2).first)
     }
 
     func testChooseGrabPoint_Empty() {
-        XCTAssertNil(WindowMover.chooseGrabPoint([]))
+        XCTAssertNil(WindowMover.grabPoints([], centerX: 0).first)
     }
 }
 

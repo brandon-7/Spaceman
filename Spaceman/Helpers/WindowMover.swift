@@ -77,17 +77,17 @@ final class WindowMover {
         return stride(from: startX, through: endX, by: step).map { CGPoint(x: $0, y: y) }
     }
 
-    /// Pick the first probe that hit a draggable part of the window.
-    /// `role` is nil when hit-testing failed; if every probe failed, the first point is a
-    /// reasonable guess. If probes hit only controls (buttons, fields), there is no safe spot.
-    static func chooseGrabPoint(_ probes: [(point: CGPoint, role: String?)]) -> CGPoint? {
-        if let hit = probes.first(where: { $0.role.map(draggableRoles.contains) ?? false }) {
-            return hit.point
+    /// Search outward from the center and skip controls and failed hit tests.
+    static func grabPoints(_ probes: [(point: CGPoint, role: String?)], centerX: CGFloat) -> [CGPoint] {
+        let candidates = probes.filter { $0.role.map(Self.draggableRoles.contains) == true }
+            .sorted { abs($0.point.x - centerX) < abs($1.point.x - centerX) }
+        // Try separated title-bar regions. A generic accessibility group can contain non-draggable chrome.
+        var points = [CGPoint]()
+        for candidate in candidates where points.allSatisfy({ abs($0.x - candidate.point.x) >= 64 }) {
+            points.append(candidate.point)
+            if points.count == 4 { break }
         }
-        if !probes.isEmpty && probes.allSatisfy({ $0.role == nil }) {
-            return probes[0].point
-        }
-        return nil
+        return points
     }
 
     // MARK: - Moving
@@ -96,7 +96,9 @@ final class WindowMover {
     /// - Parameters:
     ///   - switchToTarget: starts the space switch; returns false if it could not be started
     ///   - onFailure: called on the main thread when the window could not be moved
-    func moveFocusedWindow(switchToTarget: @escaping () -> Bool, onFailure: @escaping () -> Void) {
+    func moveFocusedWindow(
+        targetSpaceID: String, switchToTarget: @escaping () -> Bool, onFailure: @escaping () -> Void
+    ) {
         guard !isMoving else { return }
         guard AXIsProcessTrusted() else {
             log.error("move window: no accessibility permission")
@@ -106,7 +108,7 @@ final class WindowMover {
         isMoving = true
         // The hotkey's ⌥⇧ are usually still held; a shift-click would not grab the window.
         waitForModifierRelease(until: Date().addingTimeInterval(Self.modifierReleaseTimeout)) { [weak self] in
-            self?.startMove(switchToTarget: switchToTarget, onFailure: onFailure)
+            self?.startMove(targetSpaceID: targetSpaceID, switchToTarget: switchToTarget, onFailure: onFailure)
         }
     }
 
@@ -122,7 +124,9 @@ final class WindowMover {
         }
     }
 
-    private func startMove(switchToTarget: @escaping () -> Bool, onFailure: @escaping () -> Void) {
+    private func startMove(
+        targetSpaceID: String, switchToTarget: @escaping () -> Bool, onFailure: @escaping () -> Void
+    ) {
         guard let focused = Self.focusedWindow() else {
             return fail("no focused window", onFailure)
         }
@@ -139,37 +143,60 @@ final class WindowMover {
             .compactMap(Self.frame(of:))
         let probes = Self.grabCandidates(windowFrame: frame, trafficLightFrames: buttons)
             .map { (point: $0, role: Self.role(at: $0, in: app, window: window)) }
-        guard let grabPoint = Self.chooseGrabPoint(probes) else {
-            return fail("no draggable spot in the title bar", onFailure)
+        var windowID = CGWindowID(0)
+        guard _AXUIElementGetWindow(window, &windowID) == .success,
+              let destination = UInt64(targetSpaceID),
+              let initialSpaces = Self.spaceIDs(of: windowID), initialSpaces.count == 1,
+              !initialSpaces.contains(destination) else {
+            return fail("could not identify a movable single-desktop window", onFailure)
         }
-
-        let cursor = CGEvent(source: nil)?.location ?? grabPoint
-        // Move far enough to start a title-bar drag before the Space switch.
-        let dragOffset = grabPoint.x < frame.midX ? 8 : -8
-        let dragPoint = CGPoint(x: grabPoint.x + CGFloat(dragOffset), y: grabPoint.y)
-        post(.mouseMoved, at: grabPoint)
-        post(.leftMouseDown, at: grabPoint)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-            guard let self else { return }
-            self.post(.leftMouseDragged, at: dragPoint, deltaX: Int64(dragOffset))
-            self.waitForSpaceChange(
-                onChange: {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.settleDelay) {
-                        self.release(at: dragPoint, restoring: cursor)
+        let points = Self.grabPoints(probes, centerX: frame.midX)
+        let cursor = CGEvent(source: nil)?.location ?? frame.origin
+        func tryGrab(_ remaining: ArraySlice<CGPoint>) {
+            guard let point = remaining.first, let before = Self.frame(of: window),
+                  let current = Self.focusedWindow(), CFEqual(current.window, window) else {
+                CGWarpMouseCursorPosition(cursor)
+                return fail("could not establish a title-bar drag", onFailure)
+            }
+            let dx: CGFloat = point.x < frame.midX ? 16 : -16
+            let drag = CGPoint(x: point.x + dx, y: point.y + 8)
+            post(.mouseMoved, at: point)
+            post(.leftMouseDown, at: point)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                self.post(.leftMouseDragged, at: drag, deltaX: Int64(dx), deltaY: 8)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    guard let after = Self.frame(of: window), before.origin != after.origin else {
+                        self.post(.leftMouseUp, at: drag)
+                        return tryGrab(remaining.dropFirst())
                     }
-                },
-                onTimeout: {
-                    self.release(at: dragPoint, restoring: cursor)
-                    self.log.error("move window: space did not change")
-                    onFailure()
-                })
-            if !switchToTarget() {
-                self.cancelWait()
-                self.release(at: dragPoint, restoring: cursor)
-                self.log.error("move window: could not switch to target space")
-                onFailure()
+                    self.waitForSpaceChange(onChange: {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + Self.settleDelay) {
+                            self.release(at: drag, restoring: cursor)
+                            if Self.spaceIDs(of: windowID) != [destination] {
+                                self.log.error("move window: window did not land on requested desktop")
+                                onFailure()
+                            }
+                        }
+                    }, onTimeout: {
+                        self.release(at: drag, restoring: cursor)
+                        self.fail("space did not change", onFailure)
+                    })
+                    if !switchToTarget() {
+                        self.cancelWait()
+                        self.release(at: drag, restoring: cursor)
+                        self.fail("could not switch to target space", onFailure)
+                    }
+                }
             }
         }
+        tryGrab(points[...])
+    }
+
+    private static func spaceIDs(of windowID: CGWindowID) -> [UInt64]? {
+        let windows = [NSNumber(value: windowID)] as CFArray
+        // kCGSAllSpacesMask includes on-screen and off-screen desktops.
+        let ids = CGSCopySpacesForWindows(_CGSDefaultConnection(), 7, windows)?.takeRetainedValue() as? [NSNumber]
+        return ids?.map { $0.uint64Value }
     }
 
     private func release(at point: CGPoint, restoring cursor: CGPoint) {
@@ -184,12 +211,13 @@ final class WindowMover {
         onFailure()
     }
 
-    private func post(_ type: CGEventType, at point: CGPoint, deltaX: Int64 = 0) {
+    private func post(_ type: CGEventType, at point: CGPoint, deltaX: Int64 = 0, deltaY: Int64 = 0) {
         let event = CGEvent(
             mouseEventSource: CGEventSource(stateID: .hidSystemState),
             mouseType: type, mouseCursorPosition: point, mouseButton: .left)
         event?.flags = []
         event?.setIntegerValueField(.mouseEventDeltaX, value: deltaX)
+        event?.setIntegerValueField(.mouseEventDeltaY, value: deltaY)
         event?.post(tap: .cghidEventTap)
     }
 

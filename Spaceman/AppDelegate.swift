@@ -150,6 +150,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self = self else { return }
             self.statusBar.showPreferencesWindow(self)
         }
+        KeyboardShortcuts.onKeyUp(for: .workspacePicker) { [weak self] in
+            self?.statusBar.showWorkspacePicker()
+        }
         KeyboardShortcuts.onKeyUp(for: .quickRename) { [weak self] in
             self?.statusBar.showQuickRenamePanel()
         }
@@ -230,6 +233,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         windowMover.moveFocusedWindow(
+            targetSpaceID: target.spaceID,
             switchToTarget: { [weak self] in
                 // Only keyboard-shortcut switching carries a held window; gestures do not.
                 self?.statusBar.switchToSpaceByID(target.spaceID, mode: .smooth, spaces: spaces) ?? false
@@ -562,6 +566,7 @@ extension AppDelegate: SpaceObserverDelegate {
         }
 
         currentSpaces = spaces
+        statusBar.workspacePreviews.update(spaces: spaces, trigger: trigger)
 
         if let displayID = HUDPanel.targetDisplayID(
             spaces: spaces, previousSpaces: lastSpaces,

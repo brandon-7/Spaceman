@@ -130,6 +130,11 @@ struct PreferencesView: View {
                 .padding(.bottom, 6)
             refreshShortcutRecorder
             quickRenameShortcutRecorder
+            HStack {
+                Text("Shortcut to open workspace picker")
+                Spacer()
+                KeyboardShortcuts.Recorder(for: .workspacePicker)
+            }
             preferencesShortcutRecorder
         }
         .padding()

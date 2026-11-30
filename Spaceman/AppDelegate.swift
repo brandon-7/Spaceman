@@ -39,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var suppressOcclusionUntil: Date = .distantPast
 
     static var activeSpaceIDs: Set<String> = []
+    static var activeSpaces: [Space] = []
 
     /// The running instance, for AppleScript commands. NSApp.delegate is the
     /// SwiftUI adaptor, so it cannot be cast to AppDelegate.
@@ -685,6 +686,7 @@ extension AppDelegate: SpaceObserverDelegate {
         renderIcon(for: spaces)
 
         AppDelegate.activeSpaceIDs = Set(spaces.map { $0.spaceID })
+        AppDelegate.activeSpaces = spaces
         NotificationCenter.default.post(name: NSNotification.Name("ActiveSpacesChanged"), object: nil)
     }
 }

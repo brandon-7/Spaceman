@@ -43,6 +43,8 @@ struct PreferencesView: View {
     @AppStorage("mainDisplayOnly") private var mainDisplayOnly = false
 
     @StateObject private var prefsVM = PreferencesViewModel()
+    @StateObject private var bulkRenameModel = BulkRenameModel(rows: [])
+    @State private var bulkAppIcons: [pid_t: NSImage] = [:]
     @State private var showDisplaysHelp = false
     @State private var showSwitchingHelp = false
     @State private var showAutoShrinkHelp = false
@@ -50,11 +52,15 @@ struct PreferencesView: View {
     // MARK: - Main Body
     var body: some View {
         preferencePanes
-            .onAppear(perform: prefsVM.loadData)
+            .onAppear {
+                prefsVM.loadData()
+                reloadBulkRenameModel(force: true)
+            }
             .onReceive(NotificationCenter.default.publisher(
                 for: NSNotification.Name("ActiveSpacesChanged"))
             ) { _ in
                 prefsVM.loadData()
+                reloadBulkRenameModel(force: false)
             }
     }
 
@@ -333,37 +339,50 @@ struct PreferencesView: View {
 
     // MARK: - Spaces pane
     private var spacesPane: some View {
-        VStack(alignment: .leading) {
-            HStack {
-                Text("Spaces")
-                    .font(.title2)
-                    .fontWeight(.semibold)
-                Spacer()
-                if prefsVM.spaceNamesDict.values.contains(where: { $0.colorHex != nil }) {
-                    HStack(spacing: 4) {
-                        Text("Clear all colors")
-                            .font(.callout)
-                            .foregroundColor(.secondary)
-                        Button {
-                            prefsVM.removeAllColors()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                                NotificationCenter.default.post(
-                                    name: settingsChangedName,
-                                    object: nil)
-                            }
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundColor(.secondary)
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    }
-                }
+        BulkRenameView(
+            model: bulkRenameModel,
+            appIcons: bulkAppIcons,
+            isFloatingPanel: false,
+            onSave: {
+                prefsVM.loadData()
             }
-            // The Space names are always shown in the menu, therefore:
-            // allow editing even if icon style does not include names
-            spaceNameListEditor
-        }
+        )
         .padding()
+        .onAppear {
+            reloadBulkRenameModel(force: !bulkRenameModel.hasChanges)
+        }
+    }
+
+    private func reloadBulkRenameModel(force: Bool) {
+        guard force || !bulkRenameModel.hasChanges else { return }
+        let liveSpaces = AppDelegate.activeSpaces
+        if !liveSpaces.isEmpty {
+            let snapshot = WorkspaceWindowInventory.capture(spaces: liveSpaces)
+            let fresh = BulkRenameModel(spaces: liveSpaces, inventory: snapshot)
+            bulkRenameModel.rows = fresh.rows
+            bulkRenameModel.syncQuickListFromRows()
+            bulkAppIcons = snapshot.appIcons
+            return
+        }
+        let fallbackRows = prefsVM.sortedSpaceNamesDict.map { entry in
+            let info = entry.value
+            let cleaned = BulkRenameModel.editableName(for: info.spaceName)
+            return BulkRenameModel.Row(
+                id: entry.key,
+                spaceNumber: info.currentSpaceNumber ?? info.spaceNum,
+                spaceLabel: info.spaceLabel,
+                displayIndex: info.currentDisplayIndex ?? 1,
+                isCurrentSpace: false,
+                isFullScreen: info.spaceLabel.hasPrefix("F"),
+                originalName: cleaned,
+                name: cleaned,
+                originalColorHex: info.colorHex,
+                colorHex: info.colorHex,
+                runningApps: [])
+        }
+        bulkRenameModel.rows = fallbackRows
+        bulkRenameModel.syncQuickListFromRows()
+        bulkAppIcons = [:]
     }
 
     // MARK: - Appearance pane
@@ -596,7 +615,7 @@ struct PreferencesView: View {
     // MARK: - Quick Rename Shortcut Recorder
     private var quickRenameShortcutRecorder: some View {
         HStack {
-            Text("Shortcut to rename current space")
+            Text("Shortcut to rename workspaces")
             Spacer()
             KeyboardShortcuts.Recorder(for: .quickRename)
         }
@@ -764,98 +783,6 @@ struct PreferencesView: View {
         }
         .onChange(of: useVariableWidth) { _ in
             postSettingsChanged()
-        }
-    }
-
-    // MARK: - Space Name List Editor
-    private var spaceNameListEditor: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if prefsVM.sortedSpaceNamesDict.isEmpty {
-                Text("No spaces detected yet.")
-                    .foregroundColor(.secondary)
-            } else {
-                // Show a text field per space entry (keyed to avoid index issues during updates)
-                ForEach(prefsVM.sortedSpaceNamesDict, id: \.key) { entry in
-                    let info = entry.value
-                    let sbd = info.spaceLabel
-                    let displayIndex = info.currentDisplayIndex ?? 1
-                    let spacePart: String = sbd.hasPrefix("F")
-                        ? "Full Screen " + String(Int(sbd.dropFirst()) ?? 0)
-                        : "Space \(sbd)"
-                    let hasMultipleDisplays = NSScreen.screens.count > 1
-                    let label = hasMultipleDisplays ? "Display \(displayIndex)  \(spacePart)" : spacePart
-                    let leftMargin = 40
-                    let labelWidth = hasMultipleDisplays ? 150 : 80
-
-                    HStack(spacing: 8) {
-                        Text(label)
-                            .frame(width: CGFloat(labelWidth), alignment: .leading)
-                            .padding(.leading, CGFloat(leftMargin))
-                            .foregroundColor(.secondary)
-                        TextField(
-                            "Name",
-                            text: Binding(
-                                get: { entry.value.spaceName },
-                                set: { newVal in
-                                    let trimmed = String(newVal.drop(while: { $0.isWhitespace }))
-                                    prefsVM.updateSpace(for: entry.key, to: trimmed)
-                                    prefsVM.persistChanges(for: entry.key)
-                                    NotificationCenter.default.post(
-                                        name: settingsChangedName,
-                                        object: nil)
-                                }
-                            )
-                        )
-                        .frame(alignment: .trailing)
-                        .textFieldStyle(.roundedBorder)
-
-                        // Color picker
-                        ColorWellView(
-                            selectedColor: Binding(
-                                get: {
-                                    // Read from live spaceNamesDict, not the snapshot
-                                    if let currentInfo = prefsVM.spaceNamesDict[entry.key],
-                                       let hexString = currentInfo.colorHex {
-                                        return NSColor.fromHex(hexString)
-                                    }
-                                    return nil
-                                },
-                                set: { _ in }
-                            ),
-                            onColorChange: { newColor in
-                                prefsVM.updateSpaceColor(for: entry.key, to: newColor)
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                                    NotificationCenter.default.post(
-                                        name: settingsChangedName,
-                                        object: nil)
-                                }
-                            }
-                        )
-                        .frame(width: 35, height: 24)
-
-                        // Clear color button (or invisible placeholder for alignment)
-                        if prefsVM.spaceNamesDict[entry.key]?.colorHex != nil {
-                            Button {
-                                prefsVM.updateSpaceColor(for: entry.key, to: nil)
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                                    NotificationCenter.default.post(
-                                        name: settingsChangedName,
-                                        object: nil)
-                                }
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundColor(.secondary)
-                            }
-                            .buttonStyle(PlainButtonStyle())
-                            .help("Clear color")
-                        } else {
-                            // Invisible placeholder for alignment
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundColor(.clear)
-                        }
-                    }
-                }
-            }
         }
     }
 

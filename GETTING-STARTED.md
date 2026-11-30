@@ -75,7 +75,7 @@ In **System Settings → Accessibility → Display**, turning **Reduce motion** 
 ## 3. Configure Spaceman (`⌃⌥⌘P`)
 
 1. **Name & color your 6 workspaces**:
-   - Open **Spaceman Preferences → Spaces** and name Desktops 1–6 (plus optional accent colors so each space stands out in the menu bar and preview grid), **or** visit each desktop and press **`⌃⌥⌘N`** to rename it inline.
+   - Press **`⌃⌥⌘N`** from anywhere (or open **Spaceman Preferences → Spaces**) to open the **Bulk Workspace Editor**, where you can rename and color-code all desktops at once — either row-by-row (`↩` advances to the next space, `⌘↩` saves), via **Quick List** (paste one name per line or comma-separated), or with one click from **Presets → Dev & Agents (Web, Dev, Agents, Comms, Ops, Scratch)**.
 2. **Enable Workspace Hotkeys** (**Preferences → General**):
    - Turn on **Workspace hotkeys** to enable `⌥1`–`⌥9` (switch), `⌥⇧1`–`⌥⇧9` (move focused window), and `⌥Tab` (toggle previous space).
    - Enable **Launch at login** so Spaceman starts automatically.
@@ -94,7 +94,7 @@ In **System Settings → Accessibility → Display**, turning **Reduce motion** 
 |----------|--------|
 | **`⌃⌥⌘K`** | Open **Workspace Preview Grid** (Browse mode) |
 | **`⌃⌥⌘M`** | Open **Workspace Preview Grid** directly in **Move Window** mode |
-| **`⌃⌥⌘N`** | Quick-rename the current workspace |
+| **`⌃⌥⌘N`** | Open **Bulk Workspace Rename** (rename & color all spaces at once) |
 | **`⌃⌥⌘P`** | Open Spaceman Preferences |
 | **`⌥1` – `⌥6`** | Jump directly to workspace 1–6 *(requires Workspace hotkeys enabled)* |
 | **`⌥⇧1` – `⌥⇧6`** | Move focused window to workspace 1–6 and stay on current space *(requires Workspace hotkeys enabled)* |

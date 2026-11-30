@@ -102,7 +102,7 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
         }
 
         quickRenameItem = NSMenuItem(
-            title: String(localized: "Rename Current Space…"),
+            title: String(localized: "Rename Workspaces…"),
             action: #selector(quickRenameCurrentSpace(_:)),
             keyEquivalent: "")
         quickRenameItem.image = NSImage(systemSymbolName: "tag", accessibilityDescription: nil)
@@ -677,65 +677,47 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
         quickRenamePanel?.close()
         quickRenamePanel = nil
 
-        // Find the current space on the frontmost display
-        let activeSpaces = currentSpaces.filter { $0.isCurrentSpace }
-        guard !activeSpaces.isEmpty else { return }
+        guard !currentSpaces.isEmpty else { return }
 
-        let currentSpace: Space
-        if activeSpaces.count == 1 {
-            currentSpace = activeSpaces[0]
-        } else if let mainScreen = NSScreen.main,
-                  let screenNumber = mainScreen.deviceDescription[
-                      NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber {
-            let mainDisplayID = CGDirectDisplayID(screenNumber.uint32Value)
-            currentSpace = activeSpaces.first { space in
-                let uuid = CFUUIDCreateFromString(kCFAllocatorDefault, space.displayID as CFString)
-                return CGDisplayGetDisplayIDFromUUID(uuid) == mainDisplayID
-            } ?? activeSpaces[0]
-        } else {
-            currentSpace = activeSpaces[0]
-        }
-
-        let spaceID = currentSpace.spaceID
-        let currentName = currentSpace.spaceName
-        let currentColorHex = currentSpace.colorHex
+        let snapshot = WorkspaceWindowInventory.capture(spaces: currentSpaces)
+        let model = BulkRenameModel(spaces: currentSpaces, inventory: snapshot)
 
         let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 340, height: 1),
-            styleMask: [.titled, .closable, .fullSizeContentView],
+            contentRect: NSRect(x: 0, y: 0, width: 540, height: 1),
+            styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false)
-        panel.title = String(
-            localized: "Rename Space \(currentSpace.spaceLabel)")
+        panel.title = String(localized: "Rename Workspaces")
         panel.isFloatingPanel = true
         panel.level = .floating
         panel.titlebarAppearsTransparent = true
         panel.isMovableByWindowBackground = true
         panel.becomesKeyOnlyIfNeeded = false
 
-        let renameView = QuickRenameView(
-            currentName: currentName,
-            currentColorHex: currentColorHex,
-            onRename: { [weak self] newName in
-                self?.applyQuickRename(spaceID: spaceID, newName: newName)
-                self?.quickRenamePanel?.close()
-                self?.quickRenamePanel = nil
-            },
-            onColorChange: { [weak self] newColor in
-                self?.applyColorChange(spaceID: spaceID, color: newColor)
-            },
-            onCancel: { [weak self] in
-                self?.quickRenamePanel?.close()
-                self?.quickRenamePanel = nil
-            })
-        let hostingView = NSHostingView(rootView: renameView)
-        panel.contentView = hostingView
+        let dismiss: () -> Void = { [weak self] in
+            self?.quickRenamePanel?.close()
+            self?.quickRenamePanel = nil
+        }
 
-        // Position near the status bar item
-        if let buttonFrame = statusBarItem.button?.window?.frame {
-            let x = buttonFrame.midX - 170
-            let y = buttonFrame.minY - 4
-            panel.setFrameTopLeftPoint(NSPoint(x: x, y: y))
+        let renameView = BulkRenameView(
+            model: model,
+            appIcons: snapshot.appIcons,
+            isFloatingPanel: true,
+            onSave: dismiss,
+            onCancel: dismiss)
+        let hostingView = NSHostingView(rootView: renameView)
+        hostingView.translatesAutoresizingMaskIntoConstraints = false
+        panel.contentView = hostingView
+        panel.setContentSize(hostingView.fittingSize)
+
+        let focusedDisplayID = SwitchOrchestrator.focusedDisplayID(from: currentSpaces)
+        let targetScreen = focusedDisplayID.flatMap(HUDPanel.screen(forDisplayID:)) ?? NSScreen.main
+        if let visible = targetScreen?.visibleFrame {
+            let size = panel.frame.size
+            let origin = NSPoint(
+                x: visible.midX - size.width / 2,
+                y: visible.midY - size.height / 2 + 40)
+            panel.setFrameOrigin(origin)
         } else {
             panel.center()
         }
@@ -743,24 +725,6 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         quickRenamePanel = panel
-    }
-
-    private func applyQuickRename(spaceID: String, newName: String) {
-        let nameStore = SpaceNameStore.shared
-        nameStore.update { stored in
-            guard let info = stored[spaceID] else { return }
-            stored[spaceID] = info.withName(newName)
-        }
-        postSettingsChanged()
-    }
-
-    private func applyColorChange(spaceID: String, color: NSColor?) {
-        let nameStore = SpaceNameStore.shared
-        nameStore.update { stored in
-            guard let info = stored[spaceID] else { return }
-            stored[spaceID] = info.withColor(color?.toHexString())
-        }
-        postSettingsChanged()
     }
 
     // MARK: - Settings Submenus

@@ -194,3 +194,41 @@ class SwitchBackCommand: DirectionalSwitchCommand {
         String(localized: "There is no previous space to switch to")
     }
 }
+
+// MARK: - move window to space
+
+class MoveWindowToSpaceCommand: SpacemanScriptCommand {
+    override func performDefaultImplementation() -> Any? {
+        guard let appDelegate = AppDelegate.shared else { return failNotReady() }
+
+        let number: Int?
+        let name: String?
+        let description: String
+        if let text = directParameter as? String {
+            number = nil
+            name = text
+            description = "\"\(text)\""
+        } else if let value = directParameter as? NSNumber {
+            number = value.intValue
+            name = nil
+            description = "\(value.intValue)"
+        } else {
+            return fail(Self.coercionFailedError, String(localized: "Expected a space number or name"))
+        }
+        let displayNumber = (evaluatedArguments?["display"] as? NSNumber)?.intValue
+        let follow = (evaluatedArguments?["following"] as? NSNumber)?.boolValue ?? false
+
+        guard let target = ScriptSpaceResolver.resolve(
+            spaces: appDelegate.currentSpaces,
+            displayIDs: appDelegate.orderedDisplayIDs(),
+            number: number, name: name, displayNumber: displayNumber)
+        else {
+            return fail(Self.noSuchObjectError, String(localized: "Space not found: \(description)"))
+        }
+
+        if let errorMessage = appDelegate.scriptMoveWindow(to: target, follow: follow) {
+            return fail(Self.eventFailedError, errorMessage)
+        }
+        return nil
+    }
+}

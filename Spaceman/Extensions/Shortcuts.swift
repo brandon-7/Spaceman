@@ -18,6 +18,9 @@ extension KeyboardShortcuts.Name {
     static let workspacePicker = Self(
         "workspacePicker",
         default: .init(.k, modifiers: [.control, .option, .command]))
+    static let moveWindowPicker = Self(
+        "moveWindowPicker",
+        default: .init(.m, modifiers: [.control, .option, .command]))
     static let quickRename = Self(
         "quickRename",
         default: .init(.n, modifiers: [.control, .option, .command]))

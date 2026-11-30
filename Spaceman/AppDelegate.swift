@@ -15,7 +15,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @AppStorage("autoRefreshSpaces") private var autoRefreshSpaces = false
     @AppStorage("autoShrink") private var autoShrink = true
     @AppStorage("mainDisplayOnly") private var mainDisplayOnly = false
-    @AppStorage("workspaceHotkeys") private var workspaceHotkeys = false
     private var workspaceHotkeysApplied: Bool?
     private let windowMover = WindowMover()
     private lazy var registeredWorkspaceHotkeys = WorkspaceHotkeys { [weak self] action in
@@ -151,7 +150,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.statusBar.showPreferencesWindow(self)
         }
         KeyboardShortcuts.onKeyUp(for: .workspacePicker) { [weak self] in
-            self?.statusBar.showWorkspacePicker()
+            self?.presentWorkspacePicker(mode: .browse)
+        }
+        KeyboardShortcuts.onKeyUp(for: .moveWindowPicker) { [weak self] in
+            self?.presentWorkspacePicker(mode: .moveWindow)
         }
         KeyboardShortcuts.onKeyUp(for: .quickRename) { [weak self] in
             self?.statusBar.showQuickRenamePanel()
@@ -171,9 +173,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Workspace hotkeys
 
     private func applyWorkspaceHotkeysSetting() {
-        guard workspaceHotkeys != workspaceHotkeysApplied else { return }
-        workspaceHotkeysApplied = workspaceHotkeys
-        if workspaceHotkeys {
+        let enabled = UserDefaults.standard.bool(forKey: "workspaceHotkeys")
+        guard enabled != workspaceHotkeysApplied else { return }
+        workspaceHotkeysApplied = enabled
+        if enabled {
             registeredWorkspaceHotkeys.start()
         } else {
             registeredWorkspaceHotkeys.stop()
@@ -216,31 +219,96 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Move the focused window to a space by its global number, and follow it there.
+    private func presentWorkspacePicker(mode: WorkspacePickerModel.Mode) {
+        statusBar.showWorkspacePicker(spaces: currentSpaces, mode: mode) { [weak self] window, target, behavior in
+            self?.moveCapturedWindow(window, to: target, behavior: behavior)
+        }
+    }
+
+    /// Move the focused window to a space by its global number, staying on the current space.
     private func moveFocusedWindow(toSpaceNumber number: Int) {
         let spaces = currentSpaces
-        let result = WindowMover.resolveTarget(
-            number: number, spaces: spaces,
-            focusedDisplayID: SwitchOrchestrator.focusedDisplayID(from: spaces))
-        let target: Space
+        let captured = WindowMover.captureFocusedWindow(spaces: spaces)
+        let sourceDisplayID = captured?.sourceDisplayID ?? SwitchOrchestrator.focusedDisplayID(from: spaces)
+        let result = WindowMover.resolvePlan(
+            number: number,
+            spaces: spaces,
+            sourceDisplayID: sourceDisplayID,
+            sourceSpaceID: captured?.sourceSpaceID)
+        executeMovePlanResult(result, captured: captured, behavior: .stayOnCurrent, spaces: spaces)
+    }
+
+    /// Move a window captured when the workspace picker opened.
+    private func moveCapturedWindow(
+        _ captured: WindowMover.MovableWindow,
+        to target: Space,
+        behavior: WindowMover.MoveBehavior
+    ) {
+        let spaces = currentSpaces
+        let sourceDisplayID = captured.sourceDisplayID ?? SwitchOrchestrator.focusedDisplayID(from: spaces)
+        let result = WindowMover.resolvePlan(
+            target: target,
+            sourceDisplayID: sourceDisplayID,
+            sourceSpaceID: captured.sourceSpaceID)
+        executeMovePlanResult(result, captured: captured, behavior: behavior, spaces: spaces)
+    }
+
+    private func executeMovePlanResult(
+        _ result: Result<WindowMover.MovePlan, WindowMover.TargetError>,
+        captured: WindowMover.MovableWindow?,
+        behavior: WindowMover.MoveBehavior,
+        spaces: [Space]
+    ) {
+        let plan: WindowMover.MovePlan
         switch result {
-        case .success(let space):
-            target = space
+        case .success(let resolved):
+            plan = resolved
         case .failure(.alreadyThere):
             return
         case .failure:
             statusBar.flashStatusBar()
             return
         }
-        windowMover.moveFocusedWindow(
-            targetSpaceID: target.spaceID,
+
+        let target = plan.target
+        let sourceSpace = captured.flatMap { win in spaces.first(where: { $0.spaceID == win.sourceSpaceID }) }
+            ?? spaces.first(where: { $0.isCurrentSpace && $0.displayID == target.displayID })
+
+        let callbacks = WindowMover.MoveCallbacks(
             switchToTarget: { [weak self] in
                 // Only keyboard-shortcut switching carries a held window; gestures do not.
                 self?.statusBar.switchToSpaceByID(target.spaceID, mode: .smooth, spaces: spaces) ?? false
             },
-            onFailure: { [weak self] in
-                self?.statusBar.flashStatusBar()
+            returnToSource: { [weak self] in
+                guard let self, let sourceSpace else { return }
+                let liveSpaces = self.currentSpaces.isEmpty ? spaces : self.currentSpaces
+                if sourceSpace.displayID == target.displayID {
+                    var destination = liveSpaces.first(where: { $0.spaceID == sourceSpace.spaceID }) ?? sourceSpace
+                    destination.isCurrentSpace = false
+                    let fromSpace = liveSpaces.first(where: { $0.spaceID == target.spaceID }) ?? target
+                    self.statusBar.switchUsingGesture(to: destination, from: fromSpace, spaces: liveSpaces)
+                } else {
+                    _ = self.statusBar.switchToSpaceByID(sourceSpace.spaceID, mode: .smooth, spaces: liveSpaces)
+                }
+            },
+            onSuccess: { [weak self] sourceID, targetID in
+                guard let self else { return }
+                self.statusBar.workspacePreviews.invalidate(spaceIDs: [sourceID, targetID])
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                    guard let self else { return }
+                    self.statusBar.workspacePreviews.refreshCurrentSpaces(self.currentSpaces)
+                }
+            },
+            onFailure: { [weak self] failure in
+                guard let self else { return }
+                if failure == .missingShortcut {
+                    self.statusBar.showMissingShortcutBalloon(kind: .desktop)
+                }
+                self.statusBar.flashStatusBar()
             })
+
+        windowMover.moveWindow(
+            captured, plan: plan, behavior: behavior, spaces: spaces, callbacks: callbacks)
     }
 
     /// Switch to the space that was current before this one.
@@ -268,6 +336,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func scriptSwitchVertical(direction: Int, mode: SwitchingMode?) -> Bool {
         statusBar.switchVertical(direction: direction, mode: mode)
+    }
+
+    /// Move the focused window from AppleScript. Returns an error message on immediate failure.
+    func scriptMoveWindow(to space: Space, follow: Bool) -> String? {
+        let spaces = currentSpaces
+        let captureResult = WindowMover.captureFocusedWindowResult(spaces: spaces)
+        switch captureResult {
+        case .accessibilityMissing:
+            return String(localized: "Accessibility permission is required to move windows")
+        case .fullScreen(let appName):
+            return String(localized: "\(appName) is fullscreen and cannot be moved")
+        case .noWindow:
+            return String(localized: "No movable focused window found")
+        case .captured(let captured):
+            let sourceDisplayID = captured.sourceDisplayID
+                ?? SwitchOrchestrator.focusedDisplayID(from: spaces)
+            let result = WindowMover.resolvePlan(
+                target: space,
+                sourceDisplayID: sourceDisplayID,
+                sourceSpaceID: captured.sourceSpaceID)
+            if case .failure(let error) = result, error != .alreadyThere {
+                return String(localized: "Target space cannot accept this window")
+            }
+            executeMovePlanResult(
+                result, captured: captured,
+                behavior: follow ? .follow : .stayOnCurrent, spaces: spaces)
+            return nil
+        }
     }
 
     // MARK: - AppleScript Properties

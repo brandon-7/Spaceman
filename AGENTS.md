@@ -8,7 +8,10 @@ Spaceman is a macOS menu bar application that displays Spaces/Virtual Desktops. 
 
 ## Build Commands
 
-**Never build the app.** Do not run `make`, `xcodebuild`, or any other build commands. The user will build manually. Tell them to.
+```bash
+xcodebuild build -project Spaceman.xcodeproj -scheme Spaceman -destination platform=macOS \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+```
 
 ## Build Artifacts
 

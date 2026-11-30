@@ -31,17 +31,52 @@ final class WorkspacePreviews {
         for space in current where visible[space.displayID] != space.spaceID {
             let display = space.displayID
             visible[display] = space.spaceID
-            pending[display]?.cancel()
-            pending[display] = Task { @MainActor [weak self] in
-                do {
-                    try await Task.sleep(nanoseconds: 650_000_000)
-                    guard let image = try await Self.capture(space) else { return }
-                    try Task.checkCancellation()
-                    guard self?.visible[display] == space.spaceID, Self.isCurrent(space) else { return }
-                    self?.images[space.spaceID] = NSImage(cgImage: image, size: .zero)
-                    self?.didChange?()
-                } catch { /* Cancellation or unavailable display: keep the last successful image. */ }
+            scheduleCapture(for: space, delayNanoseconds: 650_000_000)
+        }
+    }
+
+    /// Capture currently visible desktop(s) immediately so the picker shows fresh thumbnails.
+    func refreshCurrentSpaces(_ spaces: [Space]) {
+        guard #available(macOS 14.0, *), CGPreflightScreenCaptureAccess() else { return }
+        let current = spaces.filter { $0.isCurrentSpace && !$0.isFullScreen }
+        for space in current {
+            visible[space.displayID] = space.spaceID
+            scheduleCapture(for: space, delayNanoseconds: 0)
+        }
+    }
+
+    /// Drop cached thumbnails for spaces whose window layout just changed (e.g. after a move).
+    func invalidate(spaceIDs: Set<String>) {
+        var changed = false
+        for spaceID in spaceIDs {
+            if images.removeValue(forKey: spaceID) != nil {
+                changed = true
             }
+        }
+        for (display, activeSpaceID) in visible where spaceIDs.contains(activeSpaceID) {
+            pending.removeValue(forKey: display)?.cancel()
+            visible.removeValue(forKey: display)
+        }
+        if changed {
+            didChange?()
+        }
+    }
+
+    @available(macOS 14.0, *)
+    private func scheduleCapture(for space: Space, delayNanoseconds: UInt64) {
+        let display = space.displayID
+        pending[display]?.cancel()
+        pending[display] = Task { @MainActor [weak self] in
+            do {
+                if delayNanoseconds > 0 {
+                    try await Task.sleep(nanoseconds: delayNanoseconds)
+                }
+                guard let image = try await Self.capture(space) else { return }
+                try Task.checkCancellation()
+                guard self?.visible[display] == space.spaceID, Self.isCurrent(space) else { return }
+                self?.images[space.spaceID] = NSImage(cgImage: image, size: .zero)
+                self?.didChange?()
+            } catch { /* Cancellation or unavailable display: keep the last successful image. */ }
         }
     }
 

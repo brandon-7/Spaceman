@@ -37,6 +37,10 @@ final class WorkspaceHotkeys {
         self.onAction = onAction
     }
 
+    deinit {
+        stop()
+    }
+
     /// Register exact chords with macOS so unrelated keyboard events never enter this handler.
     func start() {
         guard handler == nil else { return }

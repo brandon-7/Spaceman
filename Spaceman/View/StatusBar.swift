@@ -410,7 +410,7 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
 
     // MARK: - Missing Shortcut Balloon
 
-    private func showMissingShortcutBalloon(kind: MissingShortcutKind) {
+    func showMissingShortcutBalloon(kind: MissingShortcutKind) {
         dismissMissingShortcutBalloon()
 
         let popover = NSPopover()
@@ -612,23 +612,64 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
         showQuickRenamePanel()
     }
 
-    func showWorkspacePicker() {
+    func showWorkspacePicker(
+        spaces allSpaces: [Space]? = nil,
+        mode: WorkspacePickerModel.Mode = .browse,
+        onMove: @escaping (WindowMover.MovableWindow, Space, WindowMover.MoveBehavior) -> Void
+    ) {
         workspacePicker?.close()
-        let picker = WorkspacePicker(spaces: currentSpaces.filter { !$0.isFullScreen }, previews: workspacePreviews) { [weak self] selected in
-            guard let self, let target = self.currentSpaces.first(where: { $0.spaceID == selected.spaceID }),
-                  !target.isCurrentSpace else { return }
-            let displayID = SwitchOrchestrator.focusedDisplayID(from: self.currentSpaces)
-            if target.displayID == displayID,
-               let current = self.currentSpaces.first(where: { $0.displayID == displayID && $0.isCurrentSpace }) {
-                self.switchUsingGesture(to: target, from: current, spaces: self.currentSpaces)
-            } else {
-                _ = self.switchToSpaceByID(target.spaceID, spaces: self.currentSpaces)
+        let spaces = (allSpaces ?? currentSpaces).filter { !$0.isFullScreen }
+        guard !spaces.isEmpty else { return }
+
+        let captureResult = WindowMover.captureFocusedWindowResult(spaces: spaces)
+        let capturedWindow = captureResult.window
+        let snapshot = WorkspaceWindowInventory.capture(spaces: spaces)
+        workspacePreviews.refreshCurrentSpaces(spaces)
+
+        let focusedDisplayID = capturedWindow?.sourceDisplayID
+            ?? SwitchOrchestrator.focusedDisplayID(from: spaces)
+        let screen = focusedDisplayID.flatMap(HUDPanel.screen(forDisplayID:)) ?? NSScreen.main
+
+        let picker = WorkspacePicker(
+            spaces: spaces,
+            previews: workspacePreviews,
+            snapshot: snapshot,
+            captureResult: captureResult,
+            initialMode: mode,
+            screen: screen
+        ) { [weak self] action in
+            guard let self else { return }
+            switch action {
+            case .switchTo(let selected):
+                self.switchFromPicker(to: selected, in: allSpaces ?? self.currentSpaces)
+            case .moveWindow(let target, let behavior):
+                guard let capturedWindow else {
+                    self.flashStatusBar()
+                    return
+                }
+                onMove(capturedWindow, target, behavior)
             }
         }
         workspacePreviews.didChange = { [weak picker] in picker?.updatePreview() }
+        picker.onClose = { [weak self, weak picker] in
+            guard let self, self.workspacePicker === picker else { return }
+            self.workspacePreviews.didChange = nil
+            self.workspacePicker = nil
+        }
         workspacePicker = picker
-        picker.center()
-        picker.makeKeyAndOrderFront(nil)
+        picker.presentCentered(on: screen)
+    }
+
+    private func switchFromPicker(to selected: Space, in spaces: [Space]) {
+        guard let target = spaces.first(where: { $0.spaceID == selected.spaceID }),
+              !target.isCurrentSpace else { return }
+        let displayID = SwitchOrchestrator.focusedDisplayID(from: spaces)
+        if target.displayID == displayID,
+           let current = spaces.first(where: { $0.displayID == displayID && $0.isCurrentSpace }) {
+            switchUsingGesture(to: target, from: current, spaces: spaces)
+        } else {
+            _ = switchToSpaceByID(target.spaceID, spaces: spaces)
+        }
     }
 
     func showQuickRenamePanel() {

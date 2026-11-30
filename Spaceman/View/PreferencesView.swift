@@ -135,6 +135,11 @@ struct PreferencesView: View {
                 Spacer()
                 KeyboardShortcuts.Recorder(for: .workspacePicker)
             }
+            HStack {
+                Text("Shortcut to move window to workspace")
+                Spacer()
+                KeyboardShortcuts.Recorder(for: .moveWindowPicker)
+            }
             preferencesShortcutRecorder
         }
         .padding()
@@ -515,7 +520,10 @@ struct PreferencesView: View {
             .padding(.bottom, 6)
             Toggle(isOn: $workspaceHotkeys) {
                 Text("Workspace hotkeys")
-                Text("⌥Tab cycles desktops, ⌥1–9 switches spaces, and ⌥⇧1–9 moves the focused window.")
+                Text(
+                    "⌥Tab cycles desktops, ⌥1–9 switches spaces, "
+                        + "and ⌥⇧1–9 sends the focused window there."
+                )
             }
                 .padding(.bottom, 6)
             HStack(spacing: 8) {

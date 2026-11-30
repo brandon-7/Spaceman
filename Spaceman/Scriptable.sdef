@@ -83,6 +83,23 @@
             </parameter>
         </command>
 
+        <command name="move window to space" code="smsumvwn"
+                 description="Move the focused window to a space by number or name">
+            <cocoa class="Spaceman.MoveWindowToSpaceCommand" />
+            <direct-parameter description="The target space number, or the space name (case-insensitive)">
+                <type type="integer"/>
+                <type type="text"/>
+            </direct-parameter>
+            <parameter name="on display" code="SmDp" type="integer" optional="yes"
+                       description="Count the space number from the first space on this display">
+                <cocoa key="display"/>
+            </parameter>
+            <parameter name="following" code="SmFl" type="boolean" optional="yes"
+                       description="Follow the window to the target space (default: false)">
+                <cocoa key="following"/>
+            </parameter>
+        </command>
+
         <class name="application" code="capp" description="The Spaceman application">
             <cocoa class="NSApplication"/>
             <property name="current space number" code="SpNo" type="integer" access="r"

@@ -24,6 +24,9 @@ extension KeyboardShortcuts.Name {
     static let quickRename = Self(
         "quickRename",
         default: .init(.n, modifiers: [.control, .option, .command]))
+    static let remoteTmux = Self(
+        "remoteTmux",
+        default: .init(.t, modifiers: [.control, .option, .command]))
     static let switchUp = Self(
         "switchUp",
         default: .init(.upArrow, modifiers: [.control, .command]))

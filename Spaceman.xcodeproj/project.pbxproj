@@ -23,12 +23,18 @@
 		7A1C0DE0A1B2C3D4E5F60024 /* WorkspacePickerModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60023 /* WorkspacePickerModel.swift */; };
 		7A1C0DE0A1B2C3D4E5F60032 /* BulkRenameModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60031 /* BulkRenameModel.swift */; };
 		7A1C0DE0A1B2C3D4E5F60034 /* BulkRenameView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60033 /* BulkRenameView.swift */; };
+		7A1C0DE0A1B2C3D4E5F60042 /* RemoteTmuxModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60041 /* RemoteTmuxModels.swift */; };
+		7A1C0DE0A1B2C3D4E5F60044 /* RemoteTmuxService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60043 /* RemoteTmuxService.swift */; };
+		7A1C0DE0A1B2C3D4E5F60046 /* RemoteTmuxLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60045 /* RemoteTmuxLauncher.swift */; };
+		7A1C0DE0A1B2C3D4E5F60048 /* RemoteTmuxViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60047 /* RemoteTmuxViewModel.swift */; };
+		7A1C0DE0A1B2C3D4E5F6004A /* RemoteTmuxView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60049 /* RemoteTmuxView.swift */; };
 		709A151B3432769701825254 /* SpaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0F9A49EF2025B97049F7053 /* SpaceTests.swift */; };
 		7A1C0DE0A1B2C3D4E5F60014 /* WorkspaceHotkeysTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60013 /* WorkspaceHotkeysTests.swift */; };
 		7A1C0DE0A1B2C3D4E5F60004 /* WindowMoverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60003 /* WindowMoverTests.swift */; };
 		7A1C0DE0A1B2C3D4E5F60026 /* WorkspaceWindowInventoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60025 /* WorkspaceWindowInventoryTests.swift */; };
 		7A1C0DE0A1B2C3D4E5F60028 /* WorkspacePickerModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60027 /* WorkspacePickerModelTests.swift */; };
 		7A1C0DE0A1B2C3D4E5F60036 /* BulkRenameModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60035 /* BulkRenameModelTests.swift */; };
+		7A1C0DE0A1B2C3D4E5F6004C /* RemoteTmuxTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F6004B /* RemoteTmuxTests.swift */; };
 		96356224D363C59D464B5D8D /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = ED480E85F666F5E94CCE8DB1 /* Foundation.framework */; };
 		9A6DE94BB0D75559B9039ABA /* SpaceFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DCE20A6B4C0E9E494935DB8 /* SpaceFilter.swift */; };
 		A2B3C4D5E6F7A8B9C0D1E2F3 /* EnumRawValueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3C4D5E6F7A8B9C0D1E2F3A4 /* EnumRawValueTests.swift */; };
@@ -125,6 +131,11 @@
 		7A1C0DE0A1B2C3D4E5F60023 /* WorkspacePickerModel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WorkspacePickerModel.swift; sourceTree = "<group>"; };
 		7A1C0DE0A1B2C3D4E5F60031 /* BulkRenameModel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BulkRenameModel.swift; sourceTree = "<group>"; };
 		7A1C0DE0A1B2C3D4E5F60033 /* BulkRenameView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BulkRenameView.swift; sourceTree = "<group>"; };
+		7A1C0DE0A1B2C3D4E5F60041 /* RemoteTmuxModels.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RemoteTmuxModels.swift; sourceTree = "<group>"; };
+		7A1C0DE0A1B2C3D4E5F60043 /* RemoteTmuxService.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RemoteTmuxService.swift; sourceTree = "<group>"; };
+		7A1C0DE0A1B2C3D4E5F60045 /* RemoteTmuxLauncher.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RemoteTmuxLauncher.swift; sourceTree = "<group>"; };
+		7A1C0DE0A1B2C3D4E5F60047 /* RemoteTmuxViewModel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RemoteTmuxViewModel.swift; sourceTree = "<group>"; };
+		7A1C0DE0A1B2C3D4E5F60049 /* RemoteTmuxView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RemoteTmuxView.swift; sourceTree = "<group>"; };
 		719549613DB6F90CC9C0CA21 /* SpacemanTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SpacemanTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		83aceb7abcc84df3a6e43b0e /* DisplayOrderingTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = DisplayOrderingTests.swift; path = SpacemanTests/DisplayOrderingTests.swift; sourceTree = "<group>"; };
 		8DCE20A6B4C0E9E494935DB8 /* SpaceFilter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpaceFilter.swift; sourceTree = "<group>"; };
@@ -139,6 +150,7 @@
 		7A1C0DE0A1B2C3D4E5F60025 /* WorkspaceWindowInventoryTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WorkspaceWindowInventoryTests.swift; path = SpacemanTests/WorkspaceWindowInventoryTests.swift; sourceTree = "<group>"; };
 		7A1C0DE0A1B2C3D4E5F60027 /* WorkspacePickerModelTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WorkspacePickerModelTests.swift; path = SpacemanTests/WorkspacePickerModelTests.swift; sourceTree = "<group>"; };
 		7A1C0DE0A1B2C3D4E5F60035 /* BulkRenameModelTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = BulkRenameModelTests.swift; path = SpacemanTests/BulkRenameModelTests.swift; sourceTree = "<group>"; };
+		7A1C0DE0A1B2C3D4E5F6004B /* RemoteTmuxTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = RemoteTmuxTests.swift; path = SpacemanTests/RemoteTmuxTests.swift; sourceTree = "<group>"; };
 		D785231ADF191B85D480D30A /* SpaceNameResolutionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SpaceNameResolutionTests.swift; path = SpacemanTests/SpaceNameResolutionTests.swift; sourceTree = "<group>"; };
 		D88608BA21ADA7494CB81807 /* SpaceNameInfoTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SpaceNameInfoTests.swift; path = SpacemanTests/SpaceNameInfoTests.swift; sourceTree = "<group>"; };
 		AD9E1F7CC2A73A889E474E2B /* LegacyMigrationsTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LegacyMigrationsTests.swift; path = SpacemanTests/LegacyMigrationsTests.swift; sourceTree = "<group>"; };
@@ -269,6 +281,7 @@
 				7A1C0DE0A1B2C3D4E5F60025 /* WorkspaceWindowInventoryTests.swift */,
 				7A1C0DE0A1B2C3D4E5F60027 /* WorkspacePickerModelTests.swift */,
 				7A1C0DE0A1B2C3D4E5F60035 /* BulkRenameModelTests.swift */,
+				7A1C0DE0A1B2C3D4E5F6004B /* RemoteTmuxTests.swift */,
 				E763711F2FB21DAC00D05885 /* SwitchStrategyTests.swift */,
 			);
 			name = SpacemanTests;
@@ -374,6 +387,8 @@
 				7A1C0DE0A1B2C3D4E5F60029 /* MissionControlWindowMover.swift */,
 				AB804C47E2CE4F1C981E8EA0 /* WorkspacePreviews.swift */,
 				7A1C0DE0A1B2C3D4E5F60021 /* WorkspaceWindowInventory.swift */,
+				7A1C0DE0A1B2C3D4E5F60043 /* RemoteTmuxService.swift */,
+				7A1C0DE0A1B2C3D4E5F60045 /* RemoteTmuxLauncher.swift */,
 				E76371212FB273BC00D05885 /* SwitchStrategizer.swift */,
 			);
 			path = Helpers;
@@ -389,6 +404,7 @@
 				E8EBF090257739ED001BA74F /* PreferencesWindow.swift */,
 				E732CE892F90F6BA00B2C067 /* QuickRenameView.swift */,
 				7A1C0DE0A1B2C3D4E5F60033 /* BulkRenameView.swift */,
+				7A1C0DE0A1B2C3D4E5F60049 /* RemoteTmuxView.swift */,
 				B33D01429EEA4EC2A3455202 /* WorkspacePicker.swift */,
 				E87334EA256B51CF0012586F /* SpaceGrid.swift */,
 				E8733502256B532D0012586E /* StatusBar.swift */,
@@ -402,6 +418,7 @@
 				E8E2AEF7257CB4D700319BBC /* PreferencesViewModel.swift */,
 				7A1C0DE0A1B2C3D4E5F60023 /* WorkspacePickerModel.swift */,
 				7A1C0DE0A1B2C3D4E5F60031 /* BulkRenameModel.swift */,
+				7A1C0DE0A1B2C3D4E5F60047 /* RemoteTmuxViewModel.swift */,
 			);
 			path = ViewModel;
 			sourceTree = "<group>";
@@ -420,6 +437,7 @@
 				E8E2AEFE257CB5AF00319BBC /* IconText.swift */,
 				E73504B32CAD14BE007F62B5 /* IconWidth.swift */,
 				E70044AB2E7F6584001C7295 /* RowLayout.swift */,
+				7A1C0DE0A1B2C3D4E5F60041 /* RemoteTmuxModels.swift */,
 				E873350D256B5F0F0012586E /* Space.swift */,
 				E772157D2F8934E2000744C9 /* SpaceDisplayMode.swift */,
 				E8E2AF02257CB5CE00319BBC /* SpaceNameInfo.swift */,
@@ -577,6 +595,7 @@
 				7A1C0DE0A1B2C3D4E5F60026 /* WorkspaceWindowInventoryTests.swift in Sources */,
 				7A1C0DE0A1B2C3D4E5F60028 /* WorkspacePickerModelTests.swift in Sources */,
 				7A1C0DE0A1B2C3D4E5F60036 /* BulkRenameModelTests.swift in Sources */,
+				7A1C0DE0A1B2C3D4E5F6004C /* RemoteTmuxTests.swift in Sources */,
 				E76371202FB21DAC00D05885 /* SwitchStrategyTests.swift in Sources */,
 				F67105E91D29DA62516E5958 /* SpaceNameInfoTests.swift in Sources */,
 				FA393181011BC446EC44F203 /* LegacyMigrationsTests.swift in Sources */,
@@ -613,6 +632,11 @@
 				7A1C0DE0A1B2C3D4E5F60024 /* WorkspacePickerModel.swift in Sources */,
 				7A1C0DE0A1B2C3D4E5F60032 /* BulkRenameModel.swift in Sources */,
 				7A1C0DE0A1B2C3D4E5F60034 /* BulkRenameView.swift in Sources */,
+				7A1C0DE0A1B2C3D4E5F60042 /* RemoteTmuxModels.swift in Sources */,
+				7A1C0DE0A1B2C3D4E5F60044 /* RemoteTmuxService.swift in Sources */,
+				7A1C0DE0A1B2C3D4E5F60046 /* RemoteTmuxLauncher.swift in Sources */,
+				7A1C0DE0A1B2C3D4E5F60048 /* RemoteTmuxViewModel.swift in Sources */,
+				7A1C0DE0A1B2C3D4E5F6004A /* RemoteTmuxView.swift in Sources */,
 				E74906062FD601300026B8D5 /* LegacyMigrations.swift in Sources */,
 				E70044AC2E7F6584001C7295 /* RowLayout.swift in Sources */,
 				E73504B42CAD14BE007F62B5 /* IconWidth.swift in Sources */,

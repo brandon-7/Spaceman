@@ -35,6 +35,7 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
     private var updatesItem: NSMenuItem!
     private var refreshItem: NSMenuItem!
     private var quickRenameItem: NSMenuItem!
+    private var remoteTmuxItem: NSMenuItem!
     private var prefItem: NSMenuItem!
     private var quitItem: NSMenuItem!
     private var rowLayoutMenuItem: NSMenuItem!
@@ -54,6 +55,7 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
     let workspacePreviews = WorkspacePreviews()
     private var workspacePicker: WorkspacePicker?
     private var quickRenamePanel: NSPanel?
+    private var remoteTmuxPanel: NSPanel?
     private static let clickLog = Logger(
         subsystem: Constants.AppInfo.bundleId, category: "click")
 
@@ -111,6 +113,16 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
             quickRenameItem.setShortcut(for: .quickRename)
         }
 
+        remoteTmuxItem = NSMenuItem(
+            title: String(localized: "Remote Tmux…"),
+            action: #selector(openRemoteTmux(_:)),
+            keyEquivalent: "")
+        remoteTmuxItem.image = NSImage(systemSymbolName: "terminal", accessibilityDescription: nil)
+        remoteTmuxItem.target = self
+        Task { @MainActor in
+            remoteTmuxItem.setShortcut(for: .remoteTmux)
+        }
+
         prefItem = NSMenuItem(
             title: String(localized: "Preferences…"),
             action: #selector(showPreferencesWindow(_:)),
@@ -160,6 +172,7 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
         statusBarMenu.addItem(spacesShownMenuItem)
         statusBarMenu.addItem(NSMenuItem.separator())
         statusBarMenu.addItem(quickRenameItem)
+        statusBarMenu.addItem(remoteTmuxItem)
         statusBarMenu.addItem(NSMenuItem.separator())
         statusBarMenu.addItem(refreshItem)
         statusBarMenu.addItem(prefItem)
@@ -612,6 +625,10 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
         showQuickRenamePanel()
     }
 
+    @objc func openRemoteTmux(_ sender: AnyObject) {
+        showRemoteTmuxPanel()
+    }
+
     func showWorkspacePicker(
         spaces allSpaces: [Space]? = nil,
         mode: WorkspacePickerModel.Mode = .browse,
@@ -725,6 +742,93 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         quickRenamePanel = panel
+    }
+
+    // MARK: - Remote Tmux
+
+    func showRemoteTmuxPanel() {
+        remoteTmuxPanel?.close()
+        remoteTmuxPanel = nil
+
+        let focusedDisplayID = SwitchOrchestrator.focusedDisplayID(from: currentSpaces)
+        let model = RemoteTmuxViewModel(spaces: currentSpaces, focusedDisplayID: focusedDisplayID)
+
+        let panel = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 590, height: 1),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false)
+        panel.title = String(localized: "Remote Tmux Sessions")
+        panel.isFloatingPanel = true
+        panel.level = .floating
+        panel.titlebarAppearsTransparent = true
+        panel.isMovableByWindowBackground = true
+        panel.becomesKeyOnlyIfNeeded = false
+
+        let dismiss: () -> Void = { [weak self] in
+            self?.remoteTmuxPanel?.close()
+            self?.remoteTmuxPanel = nil
+        }
+
+        let switchHandler: (Space) -> Bool = { [weak self] target in
+            guard let self else { return false }
+            let liveSpaces = self.currentSpaces
+            let activeDisplayID = SwitchOrchestrator.focusedDisplayID(from: liveSpaces)
+            if target.displayID == activeDisplayID,
+               let current = liveSpaces.first(where: { $0.displayID == activeDisplayID && $0.isCurrentSpace }),
+               current.spaceID != target.spaceID {
+                self.switchUsingGesture(to: target, from: current, spaces: liveSpaces)
+                return true
+            }
+            return self.switchToSpaceByID(target.spaceID, spaces: liveSpaces)
+        }
+
+        let renameHandler: (Space, String) -> Void = { space, newName in
+            let cleaned = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleaned.isEmpty else { return }
+            SpaceNameStore.shared.update { names in
+                if let existing = names[space.spaceID] {
+                    names[space.spaceID] = existing.withName(cleaned)
+                } else {
+                    names[space.spaceID] = SpaceNameInfo(
+                        spaceNum: space.spaceNumber,
+                        spaceName: cleaned,
+                        spaceLabel: space.spaceLabel,
+                        displayUUID: space.displayID,
+                        positionOnDisplay: space.spaceNumber,
+                        currentDisplayIndex: nil,
+                        currentSpaceNumber: space.spaceNumber,
+                        colorHex: nil)
+                }
+            }
+            postSettingsChanged()
+        }
+
+        let tmuxView = RemoteTmuxView(
+            model: model,
+            switchToSpace: switchHandler,
+            renameSpace: renameHandler,
+            onDismiss: dismiss)
+        let hostingView = NSHostingView(rootView: tmuxView)
+        hostingView.sizingOptions = [.intrinsicContentSize]
+        hostingView.translatesAutoresizingMaskIntoConstraints = false
+        panel.contentView = hostingView
+        panel.setContentSize(hostingView.fittingSize)
+
+        let targetScreen = focusedDisplayID.flatMap(HUDPanel.screen(forDisplayID:)) ?? NSScreen.main
+        if let visible = targetScreen?.visibleFrame {
+            let size = panel.frame.size
+            let origin = NSPoint(
+                x: visible.midX - size.width / 2,
+                y: visible.midY - size.height / 2 + 40)
+            panel.setFrameOrigin(origin)
+        } else {
+            panel.center()
+        }
+
+        panel.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        remoteTmuxPanel = panel
     }
 
     // MARK: - Settings Submenus

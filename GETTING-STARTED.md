@@ -65,7 +65,7 @@ In **System Settings → Accessibility → Display**, turning **Reduce motion** 
      tccutil reset Accessibility dev.ruittenb.Spaceman
      ```
 2. **Automation *(Prompted automatically)***
-   - Allow Spaceman to control **System Events** if macOS prompts.
+   - Allow Spaceman to control **System Events** (and **Ghostty** / **iTerm2** / **Terminal** when using Remote Tmux) if macOS prompts.
 3. **Screen & System Audio Recording *(Optional)***
    - Enables cached `ScreenCaptureKit` desktop screenshots in the workspace preview overlay (`⌃⌥⌘K`).
    - Even without Screen Recording permission, Spaceman renders **live miniature window schematics and app icons** for every workspace automatically.
@@ -79,7 +79,7 @@ In **System Settings → Accessibility → Display**, turning **Reduce motion** 
 2. **Enable Workspace Hotkeys** (**Preferences → General**):
    - Turn on **Workspace hotkeys** to enable `⌥1`–`⌥9` (switch), `⌥⇧1`–`⌥⇧9` (move focused window), and `⌥Tab` (toggle previous space).
    - Enable **Launch at login** so Spaceman starts automatically.
-   - Adjust the global shortcuts if any clash with your other apps (defaults: `⌃⌥⌘K` Workspace picker, `⌃⌥⌘M` Move window picker, `⌃⌥⌘N` Quick rename).
+   - Adjust the global shortcuts if any clash with your other apps (defaults: `⌃⌥⌘K` Workspace picker, `⌃⌥⌘M` Move window picker, `⌃⌥⌘N` Quick rename, `⌃⌥⌘T` Remote Tmux launcher).
 3. **Tune Appearance & Switching** (**Preferences → Appearance**):
    - Set switching speed to **Fast** or **Instant**.
    - Optionally enable **Mission Control labels** to display your workspace names directly on top of `Desktop 1`–`Desktop 6` in Mission Control.
@@ -95,6 +95,7 @@ In **System Settings → Accessibility → Display**, turning **Reduce motion** 
 | **`⌃⌥⌘K`** | Open **Workspace Preview Grid** (Browse mode) |
 | **`⌃⌥⌘M`** | Open **Workspace Preview Grid** directly in **Move Window** mode |
 | **`⌃⌥⌘N`** | Open **Bulk Workspace Rename** (rename & color all spaces at once) |
+| **`⌃⌥⌘T`** | Open **Remote Tmux Launcher** (SSH into a host, pick tmux sessions, and tile them onto any monitor/Space) |
 | **`⌃⌥⌘P`** | Open Spaceman Preferences |
 | **`⌥1` – `⌥6`** | Jump directly to workspace 1–6 *(requires Workspace hotkeys enabled)* |
 | **`⌥⇧1` – `⌥⇧6`** | Move focused window to workspace 1–6 and stay on current space *(requires Workspace hotkeys enabled)* |
@@ -113,6 +114,13 @@ In **System Settings → Accessibility → Display**, turning **Reduce motion** 
 | **`1`–`9`** *(empty search)* | Quick-switch to workspace 1–9 | Quick-move focused window to workspace 1–9 (`⇧1`–`9` to follow) |
 | **`⌘M`** | Switch to Move Window mode | Switch back to Browse mode |
 | **`Esc`** | Close overlay | Close overlay |
+
+### Remote Tmux Launcher & Tiler (`⌃⌥⌘T`)
+
+1. Press **`⌃⌥⌘T`** (or right-click Spaceman → **Remote Tmux…**) and pick a host from your `~/.ssh/config` chips (or type any SSH host and hit `↩`).
+2. Sessions are sorted by **most recent activity** with running command previews (`codex`, `python3`, `nvim`, etc.) and relative ages (`5m ago`, `10d ago`). By default only recently active sessions (capped at Top 6, stale after 7 days — both configurable via the sliders menu) are pre-selected.
+3. Use the **Stale** tab to **Peek** (open a single session without closing the panel) or **Kill** unused remote sessions over SSH.
+4. Choose your target **Monitor**, **Space**, **Layout** (*Auto Grid*, *Columns*, *Rows*, *Master + Stack*), and terminal (**Ghostty** default, or iTerm2 / Terminal), then press `↩` to open/reuse `[host:session]` windows and tile them cleanly onto that monitor.
 
 ### AppleScript / Automation
 

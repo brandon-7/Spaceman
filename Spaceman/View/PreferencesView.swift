@@ -146,6 +146,11 @@ struct PreferencesView: View {
                 Spacer()
                 KeyboardShortcuts.Recorder(for: .moveWindowPicker)
             }
+            HStack {
+                Text("Shortcut to open remote tmux launcher")
+                Spacer()
+                KeyboardShortcuts.Recorder(for: .remoteTmux)
+            }
             preferencesShortcutRecorder
         }
         .padding()

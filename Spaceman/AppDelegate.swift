@@ -159,6 +159,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         KeyboardShortcuts.onKeyUp(for: .quickRename) { [weak self] in
             self?.statusBar.showQuickRenamePanel()
         }
+        KeyboardShortcuts.onKeyUp(for: .remoteTmux) { [weak self] in
+            self?.statusBar.showRemoteTmuxPanel()
+        }
         KeyboardShortcuts.onKeyUp(for: .switchUp) { [weak self] in
             self?.statusBar.switchVertical(direction: -1)
         }

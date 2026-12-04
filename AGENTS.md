@@ -196,3 +196,39 @@ The resolution logic lives in static methods so tests can call them without inst
 7. **The merge preserves entries with user data even on connected displays.** This is a safety net for when position matching fails to recover a name after an ID reassignment. The entry sticks around under the old key until its display+position slot is claimed by a new entry. Do not simplify the merge to only check `connectedDisplayIDs` without also considering `hasUserData`.
 8. **`findSpaceByPosition` with disconnected fallback is intentionally loose.** It matches any disconnected display at the same position. This is acceptable because it only triggers for display UUIDs with no stored entries, which means macOS gave the display a new identity.
 
+---
+
+## Ad-hoc Release Builds, TCC & Diagnostics
+
+- **Release build command (universal ad-hoc signed):**
+  ```bash
+  xcodebuild build -project Spaceman.xcodeproj -scheme Spaceman -configuration Release \
+    -destination platform=macOS CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM="" \
+    -derivedDataPath /tmp/spaceman-release-build
+  ```
+- **Ad-hoc signing invalidates TCC Accessibility on every reinstall:** Replacing `/Applications/Spaceman.app` changes its CDHash, causing `AXIsProcessTrusted()` to silently become `false` even if the app still appears enabled in System Settings. On macOS 27+, toggling off/on in System Settings does not always flush the stale CDHash — run `tccutil reset Accessibility dev.ruittenb.Spaceman`, re-add `/Applications/Spaceman.app` in **System Settings → Privacy & Security → Accessibility**, and relaunch Spaceman.
+- **Unified logging:** Use `Logger.notice` (default persisted level) rather than `.info` for key diagnostic events so they appear in `/usr/bin/log show --predicate 'subsystem == "dev.ruittenb.Spaceman"'` without requiring `--info`.
+- **Sparkle updates on the fork:** `Spaceman/Info.plist` still sets `SUFeedURL` / `SUPublicEDKey` to upstream `ruittenb/Spaceman`. Clicking **Check for Updates…** checks upstream, not `brandon-7/Spaceman` GitHub Releases. When publishing fork releases with `gh`, pass `--repo brandon-7/Spaceman`.
+
+## Mission Control Window Mover (macOS 27+)
+
+- `MissionControlWindowMover.swift` moves windows (including Electron and custom-chrome apps) via `com.apple.WindowManager`'s AX tree, waiting past `EnterMissionControl-Discrete`, dragging to expand the Spaces Bar, and dropping on the refreshed Space thumbnail center.
+- **Drop-commit polling:** Releasing `leftMouseUp` on a Space thumbnail triggers a ~450–550ms fly-into-space animation before `CGSCopySpacesForWindows` updates. Pressing Escape before the animation commits aborts the drop — poll `CGSCopySpacesForWindows` every 50ms (up to ~1.15s) until the window's space membership changes before closing Mission Control.
+
+## Remote Tmux Launcher & Multi-Monitor AX Tiling
+
+Key files: `RemoteTmuxModels.swift`, `RemoteTmuxService.swift`, `RemoteTmuxLauncher.swift`, `RemoteTmuxViewModel.swift`, `RemoteTmuxView.swift`.
+
+1. **Never use `\t` as a `tmux -F` delimiter.** `tmux` sanitizes control characters (including literal tabs) in `-F` format strings into `_`, collapsing all fields into one mangled string. Always use a printable ASCII delimiter (`::|::`) and verify against live `ssh <host> tmux list-sessions` output.
+2. **Fetch pane commands in the same SSH round trip.** Append `&& printf '\n---SPACEMAN_TMUX_PANES---\n' && tmux list-panes -a -F ...` to the `list-sessions` call so foreground command previews (`codex`, `python3`, etc.) add zero extra SSH latency, while preserving short-circuit exit codes when no tmux server is running.
+3. **Ghostty AppleScript conventions (Ghostty 1.4+):**
+   - `new surface configuration` (`command`, `wait after command`) executes `command` through a shell, and `name override` on `selected tab` and `focused terminal` locks the `[host:session]` title against remote shell/tmux OSC updates.
+   - **Do not call `activate` inside the per-window launch loop** — activating Ghostty pulls macOS focus to whichever Space Ghostty already had a window on. Activate Ghostty once *after* AX tiling finishes.
+   - When closing multiple Ghostty windows via AppleScript, collect stable `id of w` first and close by ID; mutating `every window` while iterating throws `-1719 Invalid index`.
+4. **Cross-monitor AX matching & tiling:**
+   - macOS spawns newly created terminal windows on whichever monitor currently has focus, not necessarily the target monitor. Never filter newly created windows (`!preLaunchIDs.contains(win.windowID)`) by `targetSpaceID` before tiling.
+   - Convert AppKit `NSScreen.visibleFrame` (bottom-left origin) to CG/AX coordinates (top-left origin of primary display) via `axY = primaryScreenHeight - visibleFrame.maxY` (monitors above primary have negative AX `y`).
+   - Resolve the exact `NSScreen` for `targetSpace.displayID` via `CGDisplayGetDisplayIDFromUUID`, apply `setPosition` → `setSize` → `setPosition`, wait ~220ms for cross-display scaling and terminal character-cell snapping, then run a second pass + `kAXRaiseAction`.
+   - Never dismiss `RemoteTmuxView` silently when `!AXIsProcessTrusted()` — surface a live **"Grant Accessibility…"** action and keep the panel open so the user can retry tiling (reusing already-open `[host:session]` windows).
+
+

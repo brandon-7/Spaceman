@@ -7,10 +7,9 @@
 
 import Foundation
 import os.log
-import Sparkle
 import SwiftUI
 
-class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
+class StatusBar: NSObject, NSMenuDelegate {
     @AppStorage("visibleSpacesMode") private var visibleSpacesMode = VisibleSpacesMode.all
     @AppStorage("iconText") private var iconText = IconText.numbers
     @AppStorage("iconSize") private var iconSize = IconSize.medium
@@ -36,6 +35,8 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
     private var refreshItem: NSMenuItem!
     private var quickRenameItem: NSMenuItem!
     private var remoteTmuxItem: NSMenuItem!
+    private var tileMonitorItem: NSMenuItem!
+    private var zoomWindowItem: NSMenuItem!
     private var prefItem: NSMenuItem!
     private var quitItem: NSMenuItem!
     private var rowLayoutMenuItem: NSMenuItem!
@@ -49,7 +50,7 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
     private var lastScrollTime: Date = .distantPast
     private var spaceSwitcher: SwitchOrchestrator!
     private var currentSpaces: [Space] = []
-    private var updaterController: SPUStandardUpdaterController!
+    private var releaseUpdater: GitHubReleaseUpdater!
     private var aboutView: NSHostingView<AboutView>!
     private var missingShortcutBalloon: NSPopover?
     let workspacePreviews = WorkspacePreviews()
@@ -65,8 +66,11 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
         super.init()
 
         spaceSwitcher = SwitchOrchestrator()
-        updaterController = SPUStandardUpdaterController(
-            startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)
+        releaseUpdater = GitHubReleaseUpdater()
+        releaseUpdater.onAvailableUpdateChanged = { [weak self] release in
+            self?.updateAvailableBadge(for: release)
+        }
+        releaseUpdater.startScheduledChecks()
 
         statusBarItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusBarMenu = NSMenu()
@@ -83,9 +87,9 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
 
         updatesItem = NSMenuItem(
             title: String(localized: "Check for Updates…"),
-            action: #selector(updaterController.checkForUpdates(_:)),
+            action: #selector(checkForUpdates(_:)),
             keyEquivalent: "")
-        updatesItem.target = updaterController
+        updatesItem.target = self
         updatesItem.image = NSImage(systemSymbolName: "arrow.clockwise.icloud", accessibilityDescription: nil)
 
         // Set up update badge - start with no badge, show only when update available
@@ -121,6 +125,29 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
         remoteTmuxItem.target = self
         Task { @MainActor in
             remoteTmuxItem.setShortcut(for: .remoteTmux)
+        }
+
+        tileMonitorItem = NSMenuItem(
+            title: String(localized: "Tile Monitor Windows"),
+            action: #selector(tileMonitorWindows(_:)),
+            keyEquivalent: "")
+        tileMonitorItem.image = NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: nil)
+        tileMonitorItem.target = self
+        Task { @MainActor in
+            tileMonitorItem.setShortcut(for: .tileMonitor)
+        }
+
+        zoomWindowItem = NSMenuItem(
+            title: String(localized: "Zoom / Unzoom Window"),
+            action: #selector(zoomFocusedWindow(_:)),
+            keyEquivalent: "")
+        zoomWindowItem.image = NSImage(
+            systemSymbolName: "arrow.up.left.and.arrow.down.right",
+            accessibilityDescription: nil
+        )
+        zoomWindowItem.target = self
+        Task { @MainActor in
+            zoomWindowItem.setShortcut(for: .zoomWindow)
         }
 
         prefItem = NSMenuItem(
@@ -173,6 +200,8 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
         statusBarMenu.addItem(NSMenuItem.separator())
         statusBarMenu.addItem(quickRenameItem)
         statusBarMenu.addItem(remoteTmuxItem)
+        statusBarMenu.addItem(tileMonitorItem)
+        statusBarMenu.addItem(zoomWindowItem)
         statusBarMenu.addItem(NSMenuItem.separator())
         statusBarMenu.addItem(refreshItem)
         statusBarMenu.addItem(prefItem)
@@ -629,6 +658,18 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
         showRemoteTmuxPanel()
     }
 
+    @objc func tileMonitorWindows(_ sender: AnyObject) {
+        AppDelegate.shared?.tileFocusedMonitor(layout: nil)
+    }
+
+    @objc func zoomFocusedWindow(_ sender: AnyObject) {
+        AppDelegate.shared?.toggleZoomFocusedWindow()
+    }
+
+    @objc func checkForUpdates(_ sender: AnyObject?) {
+        releaseUpdater.checkForUpdates(userInitiated: true)
+    }
+
     func showWorkspacePicker(
         spaces allSpaces: [Space]? = nil,
         mode: WorkspacePickerModel.Mode = .browse,
@@ -771,37 +812,11 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
         }
 
         let switchHandler: (Space) -> Bool = { [weak self] target in
-            guard let self else { return false }
-            let liveSpaces = self.currentSpaces
-            let activeDisplayID = SwitchOrchestrator.focusedDisplayID(from: liveSpaces)
-            if target.displayID == activeDisplayID,
-               let current = liveSpaces.first(where: { $0.displayID == activeDisplayID && $0.isCurrentSpace }),
-               current.spaceID != target.spaceID {
-                self.switchUsingGesture(to: target, from: current, spaces: liveSpaces)
-                return true
-            }
-            return self.switchToSpaceByID(target.spaceID, spaces: liveSpaces)
+            self?.switchToTargetSpace(target) ?? false
         }
 
-        let renameHandler: (Space, String) -> Void = { space, newName in
-            let cleaned = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !cleaned.isEmpty else { return }
-            SpaceNameStore.shared.update { names in
-                if let existing = names[space.spaceID] {
-                    names[space.spaceID] = existing.withName(cleaned)
-                } else {
-                    names[space.spaceID] = SpaceNameInfo(
-                        spaceNum: space.spaceNumber,
-                        spaceName: cleaned,
-                        spaceLabel: space.spaceLabel,
-                        displayUUID: space.displayID,
-                        positionOnDisplay: space.spaceNumber,
-                        currentDisplayIndex: nil,
-                        currentSpaceNumber: space.spaceNumber,
-                        colorHex: nil)
-                }
-            }
-            postSettingsChanged()
+        let renameHandler: (Space, String) -> Void = { [weak self] space, newName in
+            self?.renameTargetSpace(space, to: newName)
         }
 
         let tmuxView = RemoteTmuxView(
@@ -829,6 +844,39 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         remoteTmuxPanel = panel
+    }
+
+    func switchToTargetSpace(_ target: Space) -> Bool {
+        let liveSpaces = currentSpaces
+        let activeDisplayID = SwitchOrchestrator.focusedDisplayID(from: liveSpaces)
+        if target.displayID == activeDisplayID,
+           let current = liveSpaces.first(where: { $0.displayID == activeDisplayID && $0.isCurrentSpace }),
+           current.spaceID != target.spaceID {
+            switchUsingGesture(to: target, from: current, spaces: liveSpaces)
+            return true
+        }
+        return switchToSpaceByID(target.spaceID, spaces: liveSpaces)
+    }
+
+    func renameTargetSpace(_ space: Space, to newName: String) {
+        let cleaned = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        SpaceNameStore.shared.update { names in
+            if let existing = names[space.spaceID] {
+                names[space.spaceID] = existing.withName(cleaned)
+            } else {
+                names[space.spaceID] = SpaceNameInfo(
+                    spaceNum: space.spaceNumber,
+                    spaceName: cleaned,
+                    spaceLabel: space.spaceLabel,
+                    displayUUID: space.displayID,
+                    positionOnDisplay: space.spaceNumber,
+                    currentDisplayIndex: nil,
+                    currentSpaceNumber: space.spaceNumber,
+                    colorHex: nil)
+            }
+        }
+        postSettingsChanged()
     }
 
     // MARK: - Settings Submenus
@@ -1050,7 +1098,7 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
             rootView: PreferencesView(
                 tabState: prefsWindow.tabState,
                 onCheckForUpdates: { [weak self] in
-                    self?.updaterController.checkForUpdates(nil)
+                    self?.releaseUpdater.checkForUpdates(userInitiated: true)
                 }))
         hostedPrefsView.sizingOptions = [.intrinsicContentSize]
         prefsWindow.contentView = hostedPrefsView
@@ -1225,48 +1273,22 @@ class StatusBar: NSObject, NSMenuDelegate, SPUUpdaterDelegate, SPUStandardUserDr
         return handleSwitchTag(tag, mode: mode, spaces: spaces)
     }
 
-    // MARK: - SPUStandardUserDriverDelegate
+    // MARK: - Fork GitHub Releases Update Badge
 
-    var supportsGentleScheduledUpdateReminders: Bool {
-        return true
-    }
-
-    // MARK: - SPUUpdaterDelegate
-
-    func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
-        // Update is available - show badge with version number
+    private func updateAvailableBadge(for release: GitHubReleaseInfo?) {
         DispatchQueue.main.async {
-            self.updatesItem.title = String(localized: "Update available…")
-            if #available(macOS 14.0, *) {
-                let versionString = item.displayVersionString
-                self.updatesItem.badge = NSMenuItemBadge(string: "v\(versionString)")
+            if let release {
+                self.updatesItem.title = String(localized: "Update available…")
+                if #available(macOS 14.0, *) {
+                    self.updatesItem.badge = NSMenuItemBadge(string: release.badgeLabel)
+                }
+            } else {
+                self.updatesItem.title = String(localized: "Check for Updates…")
+                if #available(macOS 14.0, *) {
+                    self.updatesItem.badge = nil
+                }
             }
         }
-    }
-
-    func hideBadge() {
-        // Hide the 'available' badge in the menu
-        DispatchQueue.main.async {
-            self.updatesItem.title = String(localized: "Check for Updates…")
-            if #available(macOS 14.0, *) {
-                self.updatesItem.badge = nil
-            }
-        }
-    }
-
-    func updaterDidNotFindUpdate(_ updater: SPUUpdater) {
-        // No update available
-        hideBadge()
-    }
-
-    func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
-        // Error occurred
-        hideBadge()
-    }
-
-    func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) {
-        // About to install
-        hideBadge()
     }
 }
 

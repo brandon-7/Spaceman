@@ -91,6 +91,105 @@ final class RemoteTmuxLauncher {
         return openSessions
     }
 
+    // MARK: - Close Host Windows
+
+    /// Close all local terminal windows tagged with `[host:*]` using stable window IDs.
+    /// Remote tmux sessions remain alive on the host.
+    func closeHostWindows(
+        host: String,
+        terminal: RemoteTerminalApp,
+        completion: @escaping (Int, String?) -> Void
+    ) {
+        let trimmedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedHost.isEmpty else {
+            DispatchQueue.main.async { completion(0, nil) }
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let escapedPrefix = RemoteTmuxService.appleScriptEscape("[\(trimmedHost):")
+            let script: String
+            switch terminal {
+            case .ghostty:
+                // Collect stable window IDs first — closing while iterating `every window` throws -1719.
+                script = """
+                    tell application "Ghostty"
+                        set targetIDs to {}
+                        repeat with win in (every window)
+                            if (name of win) contains "\(escapedPrefix)" then
+                                set end of targetIDs to (id of win)
+                            end if
+                        end repeat
+                        set closedCount to 0
+                        repeat with wid in targetIDs
+                            try
+                                close window (first window whose id is wid)
+                                set closedCount to closedCount + 1
+                            end try
+                        end repeat
+                        return closedCount
+                    end tell
+                    """
+            case .iterm2:
+                script = """
+                    tell application "iTerm2"
+                        set targetIDs to {}
+                        repeat with win in (every window)
+                            if (name of win) contains "\(escapedPrefix)" then
+                                set end of targetIDs to (id of win)
+                            end if
+                        end repeat
+                        set closedCount to 0
+                        repeat with wid in targetIDs
+                            try
+                                close (first window whose id is wid)
+                                set closedCount to closedCount + 1
+                            end try
+                        end repeat
+                        return closedCount
+                    end tell
+                    """
+            case .terminal:
+                script = """
+                    tell application "Terminal"
+                        set targetIDs to {}
+                        repeat with win in (every window)
+                            if (name of win) contains "\(escapedPrefix)" then
+                                set end of targetIDs to (id of win)
+                            end if
+                        end repeat
+                        set closedCount to 0
+                        repeat with wid in targetIDs
+                            try
+                                close (first window whose id is wid)
+                                set closedCount to closedCount + 1
+                            end try
+                        end repeat
+                        return closedCount
+                    end tell
+                    """
+            }
+
+            var errorDict: NSDictionary?
+            guard let appleScript = NSAppleScript(source: script) else {
+                DispatchQueue.main.async { completion(0, "Could not compile close script.") }
+                return
+            }
+            let result = appleScript.executeAndReturnError(&errorDict)
+            if let errorDict {
+                let brief = errorDict[NSAppleScript.errorBriefMessage] as? String
+                DispatchQueue.main.async {
+                    completion(0, brief ?? "Could not close \(terminal.displayName) windows.")
+                }
+            } else {
+                let count = Int(result.int32Value)
+                Self.log.notice(
+                    "closeHostWindows host=\(trimmedHost, privacy: .public) closed=\(count, privacy: .public)"
+                )
+                DispatchQueue.main.async { completion(count, nil) }
+            }
+        }
+    }
+
     // MARK: - Single Session Peek
 
     /// Open a single terminal window attached to `session` without rearranging existing windows.

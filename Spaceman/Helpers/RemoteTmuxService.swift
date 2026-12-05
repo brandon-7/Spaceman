@@ -98,7 +98,7 @@ final class RemoteTmuxService {
             "#{session_created}",
             "#{session_activity}"
         ].joined(separator: sep)
-        let paneFormat = "#{session_name}\(sep)#{pane_current_command}"
+        let paneFormat = "#{session_name}\(sep)#{pane_current_command}\(sep)#{pane_current_path}"
         let pathExport = "PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\""
         let remoteCmd = "\(pathExport) tmux list-sessions -F \(shellQuote(sessionFormat))"
             + " && printf '\\n\(panesSeparator)\\n'"
@@ -128,6 +128,34 @@ final class RemoteTmuxService {
             host,
             remoteCmd
         ]
+    }
+
+    /// Build arguments for `/usr/bin/ssh` to capture the recent visible output of a session's active pane.
+    static func buildCapturePaneArguments(host: String, session: String) -> [String] {
+        let pathExport = "PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\""
+        // `capture-pane -t` expects a target-pane; trailing `:` targets the session's active pane.
+        let exactPaneTarget = shellQuote("=\(session):")
+        let remoteCmd = "\(pathExport) tmux capture-pane -p -t \(exactPaneTarget) -S -40"
+        return [
+            "-o", "BatchMode=yes",
+            "-o", "ConnectTimeout=6",
+            "-o", "StrictHostKeyChecking=accept-new",
+            host,
+            remoteCmd
+        ]
+    }
+
+    /// Trim blank trailing lines and return the last `maxLines` lines of captured pane output.
+    static func trimPanePreview(_ rawOutput: String, maxLines: Int = 12) -> String {
+        var lines = rawOutput.components(separatedBy: .newlines)
+        while let last = lines.last, last.trimmingCharacters(in: .whitespaces).isEmpty {
+            lines.removeLast()
+        }
+        while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty {
+            lines.removeFirst()
+        }
+        guard !lines.isEmpty else { return "(empty pane)" }
+        return lines.suffix(maxLines).joined(separator: "\n")
     }
 
     // MARK: - SSH Config & Recent Hosts
@@ -378,6 +406,7 @@ final class RemoteTmuxService {
         let panesSection = parts.count > 1 ? parts[1] : ""
 
         var commandsBySession: [String: [String]] = [:]
+        var pathsBySession: [String: [String]] = [:]
         if !panesSection.isEmpty {
             for rawLine in panesSection.components(separatedBy: .newlines) {
                 let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -386,8 +415,16 @@ final class RemoteTmuxService {
                 guard fields.count >= 2 else { continue }
                 let sessionName = fields[0].trimmingCharacters(in: .whitespaces)
                 let command = fields[1].trimmingCharacters(in: .whitespaces)
-                guard !sessionName.isEmpty, !command.isEmpty else { continue }
-                commandsBySession[sessionName, default: []].append(command)
+                guard !sessionName.isEmpty else { continue }
+                if !command.isEmpty {
+                    commandsBySession[sessionName, default: []].append(command)
+                }
+                if fields.count >= 3 {
+                    let path = fields[2].trimmingCharacters(in: .whitespaces)
+                    if !path.isEmpty {
+                        pathsBySession[sessionName, default: []].append(path)
+                    }
+                }
             }
         }
 
@@ -412,7 +449,8 @@ final class RemoteTmuxService {
                 isAttached: attachedCount > 0,
                 createdTimestamp: created,
                 lastActivityTimestamp: activity,
-                paneCommands: commandsBySession[name] ?? []
+                paneCommands: commandsBySession[name] ?? [],
+                panePaths: pathsBySession[name] ?? []
             ))
         }
 
@@ -597,6 +635,57 @@ final class RemoteTmuxService {
                 let message = stderr.isEmpty
                     ? "Failed to kill sessions on \(trimmed) (exit code \(process.terminationStatus))."
                     : stderr
+                DispatchQueue.main.async { completion(.failure(.sshFailed(message: message))) }
+            }
+        }
+    }
+
+    /// Capture recent lines from a remote tmux session's active pane for inline inspection.
+    func capturePanePreview(
+        host: String,
+        session: String,
+        maxLines: Int = 12,
+        completion: @escaping (Result<String, RemoteTmuxServiceError>) -> Void
+    ) {
+        let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            DispatchQueue.main.async { completion(.failure(.emptyHost)) }
+            return
+        }
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
+        process.arguments = Self.buildCapturePaneArguments(host: trimmed, session: session)
+
+        let stdoutPipe = Pipe()
+        let stderrPipe = Pipe()
+        process.standardOutput = stdoutPipe
+        process.standardError = stderrPipe
+        process.standardInput = FileHandle.nullDevice
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                try process.run()
+            } catch {
+                DispatchQueue.main.async {
+                    completion(.failure(.sshFailed(message: error.localizedDescription)))
+                }
+                return
+            }
+
+            let stdoutData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
+            let stderrData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+
+            let stdout = String(data: stdoutData, encoding: .utf8) ?? ""
+            let stderr = (String(data: stderrData, encoding: .utf8) ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+
+            if process.terminationStatus == 0 {
+                let preview = Self.trimPanePreview(stdout, maxLines: maxLines)
+                DispatchQueue.main.async { completion(.success(preview)) }
+            } else {
+                let message = stderr.isEmpty ? "Could not capture pane output." : stderr
                 DispatchQueue.main.async { completion(.failure(.sshFailed(message: message))) }
             }
         }

@@ -36,6 +36,7 @@ final class RemoteTmuxViewModel: ObservableObject {
     private static let staleThresholdKey = "remoteTmuxStaleThresholdHours"
     private static let maxAutoSelectKey = "remoteTmuxMaxAutoSelect"
     private static let preferredDisplayKey = "remoteTmuxPreferredDisplayID"
+    private static let hostPresetsKey = "remoteTmuxHostPresets"
     static let largeSelectionThreshold = 8
 
     @Published var hosts: [SSHHostEntry] = []
@@ -46,26 +47,47 @@ final class RemoteTmuxViewModel: ObservableObject {
     @Published var phase: FetchPhase = .idle
     @Published var sessionFilter: SessionFilter = .all
 
+    @Published var expandedPreviewSession: String?
+    @Published var panePreviews: [String: String] = [:]
+    @Published var loadingPreviewSession: String?
+    @Published var isClosingHostWindows: Bool = false
+
+    private var isRestoringPreset = false
+
     @Published var selectedDisplayID: String {
         didSet {
             guard selectedDisplayID != oldValue else { return }
             defaults.set(selectedDisplayID, forKey: Self.preferredDisplayKey)
             syncSelectedSpaceToDisplay()
             refreshOpenSessions()
+            if !isRestoringPreset { saveCurrentHostPreset() }
         }
     }
-    @Published var selectedSpaceID: String
+    @Published var selectedSpaceID: String {
+        didSet {
+            if !isRestoringPreset && selectedSpaceID != oldValue {
+                saveCurrentHostPreset()
+            }
+        }
+    }
     @Published var selectedTerminal: RemoteTerminalApp {
         didSet {
             defaults.set(selectedTerminal.rawValue, forKey: Self.terminalKey)
             refreshOpenSessions()
+            if !isRestoringPreset { saveCurrentHostPreset() }
         }
     }
     @Published var selectedLayout: RemoteTmuxLayout {
-        didSet { defaults.set(selectedLayout.rawValue, forKey: Self.layoutKey) }
+        didSet {
+            defaults.set(selectedLayout.rawValue, forKey: Self.layoutKey)
+            if !isRestoringPreset { saveCurrentHostPreset() }
+        }
     }
     @Published var renameTargetSpace: Bool {
-        didSet { defaults.set(renameTargetSpace, forKey: Self.renameSpaceKey) }
+        didSet {
+            defaults.set(renameTargetSpace, forKey: Self.renameSpaceKey)
+            if !isRestoringPreset { saveCurrentHostPreset() }
+        }
     }
     @Published var reuseExistingWindows: Bool {
         didSet { defaults.set(reuseExistingWindows, forKey: Self.reuseWindowsKey) }
@@ -185,6 +207,7 @@ final class RemoteTmuxViewModel: ObservableObject {
         self.hosts = loadedHosts
         if let mostRecent = loadedHosts.first(where: \.isRecent) {
             self.hostInput = mostRecent.alias
+            self.restorePreset(for: mostRecent.alias)
         }
     }
 
@@ -395,10 +418,77 @@ final class RemoteTmuxViewModel: ObservableObject {
         selectedSessionNames.removeAll()
     }
 
-    // MARK: - Fetch, Peek, Kill & Launch
+    // MARK: - Per-Host Presets
+
+    static func loadHostPresets(defaults: UserDefaults = .standard) -> [String: RemoteHostPreset] {
+        guard let data = defaults.data(forKey: hostPresetsKey),
+              let decoded = try? JSONDecoder().decode([String: RemoteHostPreset].self, from: data)
+        else { return [:] }
+        return decoded
+    }
+
+    static func saveHostPreset(
+        _ preset: RemoteHostPreset,
+        for host: String,
+        defaults: UserDefaults = .standard
+    ) {
+        let key = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return }
+        var all = loadHostPresets(defaults: defaults)
+        all[key] = preset
+        if let data = try? JSONEncoder().encode(all) {
+            defaults.set(data, forKey: hostPresetsKey)
+        }
+    }
+
+    func restorePreset(for host: String) {
+        let key = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty,
+              let preset = Self.loadHostPresets(defaults: defaults)[key]
+        else { return }
+
+        isRestoringPreset = true
+        defer { isRestoringPreset = false }
+
+        if let savedDisplay = preset.displayID,
+           displays.contains(where: { $0.displayID == savedDisplay }) {
+            selectedDisplayID = savedDisplay
+            if let savedSpace = preset.spaceID,
+               spacesOnSelectedDisplay.contains(where: { $0.spaceID == savedSpace }) {
+                selectedSpaceID = savedSpace
+            } else {
+                syncSelectedSpaceToDisplay()
+            }
+        }
+        if let layout = RemoteTmuxLayout(rawValue: preset.layoutRawValue) {
+            selectedLayout = layout
+        }
+        renameTargetSpace = preset.renameSpace
+        if let termRaw = preset.terminalRawValue,
+           let term = RemoteTerminalApp(rawValue: termRaw),
+           term.isInstalled {
+            selectedTerminal = term
+        }
+    }
+
+    func saveCurrentHostPreset() {
+        let host = trimmedHost
+        guard !host.isEmpty else { return }
+        let preset = RemoteHostPreset(
+            displayID: selectedDisplayID.isEmpty ? nil : selectedDisplayID,
+            spaceID: selectedSpaceID.isEmpty ? nil : selectedSpaceID,
+            layoutRawValue: selectedLayout.rawValue,
+            renameSpace: renameTargetSpace,
+            terminalRawValue: selectedTerminal.rawValue
+        )
+        Self.saveHostPreset(preset, for: host, defaults: defaults)
+    }
+
+    // MARK: - Fetch, Peek, Capture, Close, Kill & Launch
 
     func selectHostAndFetch(_ alias: String) {
         hostInput = alias
+        restorePreset(for: alias)
         fetchSessions()
     }
 
@@ -409,12 +499,16 @@ final class RemoteTmuxViewModel: ObservableObject {
             return
         }
 
+        restorePreset(for: host)
         launchError = nil
         launchStatus = nil
         phase = .loading(host: host)
         sessions = []
         selectedSessionNames = []
         openSessionNames = []
+        panePreviews = [:]
+        expandedPreviewSession = nil
+        loadingPreviewSession = nil
         sessionFilter = .all
 
         service.fetchSessions(host: host) { [weak self] result in
@@ -461,6 +555,55 @@ final class RemoteTmuxViewModel: ObservableObject {
             terminal: selectedTerminal,
             onSpaceID: nil
         )
+    }
+
+    /// Toggle an inline captured-pane output preview for `session`.
+    func togglePanePreview(for session: TmuxSessionInfo) {
+        if expandedPreviewSession == session.name {
+            expandedPreviewSession = nil
+            return
+        }
+        expandedPreviewSession = session.name
+        if panePreviews[session.name] != nil {
+            return
+        }
+        refreshPanePreview(for: session)
+    }
+
+    func refreshPanePreview(for session: TmuxSessionInfo) {
+        let host = trimmedHost
+        guard !host.isEmpty else { return }
+        loadingPreviewSession = session.name
+        service.capturePanePreview(host: host, session: session.name) { [weak self] result in
+            guard let self else { return }
+            if self.loadingPreviewSession == session.name {
+                self.loadingPreviewSession = nil
+            }
+            switch result {
+            case .success(let preview):
+                self.panePreviews[session.name] = preview
+            case .failure(let error):
+                self.panePreviews[session.name] = "Error: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// Close all local terminal windows tagged `[host:*]` (remote tmux sessions stay alive).
+    func closeAllOpenHostWindows() {
+        let host = trimmedHost
+        guard !host.isEmpty, !isClosingHostWindows else { return }
+        isClosingHostWindows = true
+        launchError = nil
+        launcher.closeHostWindows(host: host, terminal: selectedTerminal) { [weak self] closed, error in
+            guard let self else { return }
+            self.isClosingHostWindows = false
+            if let error {
+                self.launchError = error
+            } else {
+                self.launchStatus = "Closed \(closed) window(s) for \(host)"
+                self.refreshOpenSessions(for: host)
+            }
+        }
     }
 
     /// Open a single session in the terminal so the user can inspect it without closing the HUD.
@@ -556,6 +699,7 @@ final class RemoteTmuxViewModel: ObservableObject {
         let host = trimmedHost
         guard !host.isEmpty, !sessionNames.isEmpty else { return }
 
+        saveCurrentHostPreset()
         isLaunching = true
         launchError = nil
         launchStatus = "Preparing \(sessionNames.count) window(s)…"

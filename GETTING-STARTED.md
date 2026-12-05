@@ -96,6 +96,8 @@ In **System Settings → Accessibility → Display**, turning **Reduce motion** 
 | **`⌃⌥⌘M`** | Open **Workspace Preview Grid** directly in **Move Window** mode |
 | **`⌃⌥⌘N`** | Open **Bulk Workspace Rename** (rename & color all spaces at once) |
 | **`⌃⌥⌘T`** | Open **Remote Tmux Launcher** (SSH into a host, pick tmux sessions, and tile them onto any monitor/Space) |
+| **`⌃⌥⌘L`** | **Tile Monitor Windows** — auto-tile all visible windows on the focused monitor (press again within 8s to cycle *Auto Grid → Master + Stack → Columns → Rows*) |
+| **`⌃⌥⌘Z`** | **Zoom / Unzoom Focused Window** — expand focused tile full-screen, press again to restore |
 | **`⌃⌥⌘P`** | Open Spaceman Preferences |
 | **`⌥1` – `⌥6`** | Jump directly to workspace 1–6 *(requires Workspace hotkeys enabled)* |
 | **`⌥⇧1` – `⌥⇧6`** | Move focused window to workspace 1–6 and stay on current space *(requires Workspace hotkeys enabled)* |
@@ -118,9 +120,9 @@ In **System Settings → Accessibility → Display**, turning **Reduce motion** 
 ### Remote Tmux Launcher & Tiler (`⌃⌥⌘T`)
 
 1. Press **`⌃⌥⌘T`** (or right-click Spaceman → **Remote Tmux…**) and pick a host from your `~/.ssh/config` chips (or type any SSH host and hit `↩`).
-2. Sessions are sorted by **most recent activity** with running command previews (`codex`, `python3`, `nvim`, etc.) and relative ages (`5m ago`, `10d ago`). By default only recently active sessions (capped at Top 6, stale after 7 days — both configurable via the sliders menu) are pre-selected.
+2. Sessions are sorted by **most recent activity** with running command previews (`codex`, `python3`, `nvim`), **working folder paths** (`~/src/project`), relative ages (`5m ago`, `10d ago`), and an inline **eye** button to inspect live `tmux capture-pane` output. By default only recently active sessions (capped at Top 6, stale after 7 days — both configurable via the sliders menu) are pre-selected.
 3. Use the **Stale** tab to **Peek** (open a single session without closing the panel) or **Kill** unused remote sessions over SSH.
-4. Choose your target **Monitor**, **Space**, **Layout** (*Auto Grid*, *Columns*, *Rows*, *Master + Stack*), and terminal (**Ghostty** default, or iTerm2 / Terminal), then press `↩` to open/reuse `[host:session]` windows and tile them cleanly onto that monitor.
+4. Choose your target **Monitor**, **Space**, **Layout** (*Auto Grid*, *Columns*, *Rows*, *Master + Stack*), and terminal (**Ghostty** default, or iTerm2 / Terminal) — Spaceman remembers your Monitor, Space, and Layout **per host**, lets you close all open windows for a host with **Close N Open**, and reuses already-open `[host:session]` windows cleanly.
 
 ### AppleScript / Automation
 
@@ -130,6 +132,15 @@ osascript -e 'tell application "Spaceman" to move window to space 5'
 
 # Move the focused window to "Dev" and follow it
 osascript -e 'tell application "Spaceman" to move window to space "Dev" following true'
+
+# Open and tile recent remote tmux sessions onto a specific monitor
+osascript -e 'tell application "Spaceman" to open remote tmux "p26" on display "LG" using layout "grid"'
+
+# Close all local terminal windows tagged for a host (remote tmux sessions stay alive)
+osascript -e 'tell application "Spaceman" to close remote tmux "p26"'
+
+# Tile all visible windows on the focused monitor
+osascript -e 'tell application "Spaceman" to tile windows using layout "master"'
 
 # Query current space number and all workspace names
 osascript -e 'tell application "Spaceman" to get {current space number, space names}'

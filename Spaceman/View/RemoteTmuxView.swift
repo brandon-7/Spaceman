@@ -525,71 +525,96 @@ struct RemoteTmuxView: View {
         let isOpenLocally = model.openSessionNames.contains(session.name)
         let isStale = model.isStale(session)
         let isKilling = model.killingSessionNames.contains(session.name)
+        let isExpanded = model.expandedPreviewSession == session.name
 
-        return HStack(spacing: 8) {
-            Button {
-                model.toggleSession(session.name)
-            } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 8) {
-                        Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                            .font(.system(size: 14))
-                            .foregroundColor(isSelected ? .accentColor : .secondary)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Button {
+                    model.toggleSession(session.name)
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 8) {
+                            Image(systemName: isSelected ? "checkmark.square.fill" : "square")
+                                .font(.system(size: 14))
+                                .foregroundColor(isSelected ? .accentColor : .secondary)
 
-                        Text(session.name)
-                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                            .foregroundColor(isStale && !isSelected ? .secondary : .primary)
-                            .lineLimit(1)
-
-                        if isOpenLocally {
-                            badgePill("Open", color: .green)
-                        }
-
-                        if isStale {
-                            badgePill("Stale", color: .orange)
-                        }
-
-                        Spacer()
-
-                        if let age = model.relativeAge(for: session) {
-                            Text(age)
-                                .font(.system(size: 10.5, design: .monospaced))
-                                .foregroundColor(isStale ? .orange : .secondary)
-                        }
-
-                        Text(session.windowCountLabel)
-                            .font(.system(size: 10.5))
-                            .foregroundColor(.secondary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1.5)
-                            .background(Capsule().fill(Color(NSColor.controlBackgroundColor)))
-
-                        Text(session.isAttached ? "attached" : "detached")
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundColor(session.isAttached ? .blue : .secondary)
-                            .frame(width: 52, alignment: .trailing)
-                    }
-
-                    if let commands = session.paneCommandsSummary {
-                        HStack(spacing: 5) {
-                            Image(systemName: "chevron.right.square")
-                                .font(.system(size: 9.5))
-                                .foregroundColor(.secondary.opacity(0.8))
-                            Text(commands)
-                                .font(.system(size: 10.5, design: .monospaced))
-                                .foregroundColor(.secondary)
+                            Text(session.name)
+                                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                .foregroundColor(isStale && !isSelected ? .secondary : .primary)
                                 .lineLimit(1)
-                                .truncationMode(.tail)
-                        }
-                        .padding(.leading, 22)
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
 
-            if isStale || model.sessionFilter == .stale {
-                staleRowActions(session: session, isKilling: isKilling)
+                            if isOpenLocally {
+                                badgePill("Open", color: .green)
+                            }
+
+                            if isStale {
+                                badgePill("Stale", color: .orange)
+                            }
+
+                            Spacer()
+
+                            if let age = model.relativeAge(for: session) {
+                                Text(age)
+                                    .font(.system(size: 10.5, design: .monospaced))
+                                    .foregroundColor(isStale ? .orange : .secondary)
+                            }
+
+                            Text(session.windowCountLabel)
+                                .font(.system(size: 10.5))
+                                .foregroundColor(.secondary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1.5)
+                                .background(Capsule().fill(Color(NSColor.controlBackgroundColor)))
+
+                            Text(session.isAttached ? "attached" : "detached")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundColor(session.isAttached ? .blue : .secondary)
+                                .frame(width: 52, alignment: .trailing)
+                        }
+
+                        if session.paneCommandsSummary != nil || session.primaryFolderSummary != nil {
+                            HStack(spacing: 8) {
+                                if let commands = session.paneCommandsSummary {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "chevron.right.square")
+                                            .font(.system(size: 9.5))
+                                            .foregroundColor(.secondary.opacity(0.8))
+                                        Text(commands)
+                                            .font(.system(size: 10.5, design: .monospaced))
+                                            .foregroundColor(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                if let folder = session.primaryFolderSummary {
+                                    HStack(spacing: 3) {
+                                        Image(systemName: "folder")
+                                            .font(.system(size: 9.5))
+                                            .foregroundColor(.secondary.opacity(0.8))
+                                        Text(folder)
+                                            .font(.system(size: 10.5, design: .monospaced))
+                                            .foregroundColor(.secondary.opacity(0.9))
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+                                    }
+                                }
+                            }
+                            .padding(.leading, 22)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                rowQuickActions(
+                    session: session,
+                    isStale: isStale,
+                    isExpanded: isExpanded,
+                    isKilling: isKilling
+                )
+            }
+
+            if isExpanded {
+                inlinePanePreviewBox(for: session)
             }
         }
         .padding(.horizontal, 10)
@@ -609,36 +634,102 @@ struct RemoteTmuxView: View {
         )
     }
 
-    private func staleRowActions(session: TmuxSessionInfo, isKilling: Bool) -> some View {
+    private func rowQuickActions(
+        session: TmuxSessionInfo,
+        isStale: Bool,
+        isExpanded: Bool,
+        isKilling: Bool
+    ) -> some View {
         HStack(spacing: 4) {
             Button {
-                model.peekSession(session)
+                model.togglePanePreview(for: session)
             } label: {
-                Image(systemName: "arrow.up.forward.square")
-                    .font(.system(size: 12))
+                Image(systemName: isExpanded ? "eye.fill" : "eye")
+                    .font(.system(size: 11.5))
+                    .foregroundColor(isExpanded ? .accentColor : .secondary)
             }
             .buttonStyle(.borderless)
-            .help("Peek: open \"\(session.name)\" in a terminal without closing this panel")
+            .help("Preview recent terminal output from \"\(session.name)\"")
             .disabled(isKilling || model.isLaunching)
 
-            if isKilling {
-                ProgressView()
-                    .controlSize(.mini)
-                    .frame(width: 16, height: 16)
-            } else {
+            if isStale || model.sessionFilter == .stale {
                 Button {
-                    pendingKillNames = [session.name]
-                    showKillConfirmation = true
+                    model.peekSession(session)
                 } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 11.5))
-                        .foregroundColor(.red.opacity(0.85))
+                    Image(systemName: "arrow.up.forward.square")
+                        .font(.system(size: 12))
                 }
                 .buttonStyle(.borderless)
-                .help("Kill tmux session \"\(session.name)\" on \(model.trimmedHost)")
-                .disabled(model.isLaunching)
+                .help("Peek: open \"\(session.name)\" in a terminal without closing this panel")
+                .disabled(isKilling || model.isLaunching)
+
+                if isKilling {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .frame(width: 16, height: 16)
+                } else {
+                    Button {
+                        pendingKillNames = [session.name]
+                        showKillConfirmation = true
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.system(size: 11.5))
+                            .foregroundColor(.red.opacity(0.85))
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Kill tmux session \"\(session.name)\" on \(model.trimmedHost)")
+                    .disabled(model.isLaunching)
+                }
             }
         }
+    }
+
+    private func inlinePanePreviewBox(for session: TmuxSessionInfo) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Live pane output")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundColor(.secondary)
+                Spacer()
+                Button {
+                    model.refreshPanePreview(for: session)
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 10))
+                }
+                .buttonStyle(.borderless)
+                .disabled(model.loadingPreviewSession == session.name)
+            }
+
+            if model.loadingPreviewSession == session.name && model.panePreviews[session.name] == nil {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text("Capturing pane…")
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundColor(.secondary)
+                }
+                .padding(.vertical, 6)
+            } else {
+                ScrollView([.vertical, .horizontal]) {
+                    Text(model.panePreviews[session.name] ?? "")
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundColor(Color(NSColor.labelColor))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 115)
+            }
+        }
+        .padding(8)
+        .background(
+            RoundedRectangle(cornerRadius: 6)
+                .fill(Color(NSColor.textBackgroundColor).opacity(0.9))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 6)
+                .strokeBorder(Color(NSColor.separatorColor).opacity(0.7), lineWidth: 1)
+        )
+        .padding(.leading, 22)
     }
 
     private func badgePill(_ text: String, color: Color) -> some View {
@@ -718,6 +809,22 @@ struct RemoteTmuxView: View {
                 .font(.caption)
 
                 Spacer()
+
+                if !model.openSessionNames.isEmpty && !model.trimmedHost.isEmpty {
+                    Button {
+                        model.closeAllOpenHostWindows()
+                    } label: {
+                        Label("Close \(model.openSessionNames.count) Open", systemImage: "xmark.square")
+                            .font(.caption)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help(
+                        "Close local \(model.selectedTerminal.displayName) windows for \(model.trimmedHost) "
+                            + "(remote tmux sessions stay alive)"
+                    )
+                    .disabled(model.isClosingHostWindows || model.isLaunching)
+                }
             }
         }
     }

@@ -266,6 +266,14 @@ struct SSHHostEntry: Identifiable, Hashable {
     }
 }
 
+struct RemoteHostPreset: Codable, Equatable {
+    var displayID: String?
+    var spaceID: String?
+    var layoutRawValue: String
+    var renameSpace: Bool
+    var terminalRawValue: String?
+}
+
 struct TmuxSessionInfo: Identifiable, Hashable {
     private static let genericShells: Set<String> = [
         "sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "csh", "login"
@@ -277,6 +285,7 @@ struct TmuxSessionInfo: Identifiable, Hashable {
     let createdTimestamp: TimeInterval?
     let lastActivityTimestamp: TimeInterval?
     var paneCommands: [String] = []
+    var panePaths: [String] = []
 
     var id: String { name }
 
@@ -286,6 +295,59 @@ struct TmuxSessionInfo: Identifiable, Hashable {
 
     var windowCountLabel: String {
         windowCount == 1 ? "1 win" : "\(windowCount) wins"
+    }
+
+    /// Abbreviate remote paths like `/home/brandon/src/Spaceman` -> `~/src/Spaceman`
+    /// and prefer concrete project folders over bare `~`.
+    var primaryFolderSummary: String? {
+        guard !panePaths.isEmpty else { return nil }
+        var specific: [String] = []
+        var homePaths: [String] = []
+        var seen: Set<String> = []
+        for rawPath in panePaths {
+            let formatted = Self.shortenRemotePath(rawPath)
+            guard !formatted.isEmpty, seen.insert(formatted).inserted else { continue }
+            if formatted == "~" || formatted == "/" {
+                homePaths.append(formatted)
+            } else {
+                specific.append(formatted)
+            }
+        }
+        let ordered = specific + homePaths
+        guard let first = ordered.first else { return nil }
+        if ordered.count > 1 && specific.count > 1 {
+            return "\(first) +\(specific.count - 1)"
+        }
+        return first
+    }
+
+    /// Shorten a POSIX path for compact display (e.g. `/home/alice/work/repo` -> `~/work/repo`).
+    static func shortenRemotePath(_ rawPath: String) -> String {
+        let trimmed = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+
+        var normalized = trimmed
+        while normalized.count > 1 && normalized.hasSuffix("/") {
+            normalized.removeLast()
+        }
+
+        // Convert /home/<user>(/...) or /Users/<user>(/...) into ~(/...)
+        let components = normalized.split(separator: "/", omittingEmptySubsequences: true)
+        if components.count >= 2 && (components[0] == "home" || components[0] == "Users") {
+            let rest = components.dropFirst(2)
+            if rest.isEmpty {
+                return "~"
+            }
+            if rest.count <= 2 {
+                return "~/" + rest.joined(separator: "/")
+            }
+            return "…/" + rest.suffix(2).joined(separator: "/")
+        }
+
+        if components.count > 3 {
+            return "…/" + components.suffix(2).joined(separator: "/")
+        }
+        return normalized
     }
 
     /// Prioritize interesting foreground commands ahead of idle shells.

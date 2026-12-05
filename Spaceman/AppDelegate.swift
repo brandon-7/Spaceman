@@ -17,6 +17,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @AppStorage("mainDisplayOnly") private var mainDisplayOnly = false
     private var workspaceHotkeysApplied: Bool?
     private let windowMover = WindowMover()
+    private let windowTiler = WindowTiler()
+    private let remoteTmuxService = RemoteTmuxService()
+    private let remoteTmuxLauncher = RemoteTmuxLauncher()
     private lazy var registeredWorkspaceHotkeys = WorkspaceHotkeys { [weak self] action in
         self?.handleWorkspaceHotkey(action)
     }
@@ -161,6 +164,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         KeyboardShortcuts.onKeyUp(for: .remoteTmux) { [weak self] in
             self?.statusBar.showRemoteTmuxPanel()
+        }
+        KeyboardShortcuts.onKeyUp(for: .tileMonitor) { [weak self] in
+            self?.tileFocusedMonitor(layout: nil)
+        }
+        KeyboardShortcuts.onKeyUp(for: .zoomWindow) { [weak self] in
+            self?.toggleZoomFocusedWindow()
         }
         KeyboardShortcuts.onKeyUp(for: .switchUp) { [weak self] in
             self?.statusBar.switchVertical(direction: -1)
@@ -368,6 +377,163 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 behavior: follow ? .follow : .stayOnCurrent, spaces: spaces)
             return nil
         }
+    }
+
+    // MARK: - Window Tiling & Remote Tmux Commands
+
+    @discardableResult
+    func tileFocusedMonitor(layout: RemoteTmuxLayout? = nil) -> Bool {
+        windowTiler.tileFocusedMonitor(spaces: currentSpaces, explicitLayout: layout)
+    }
+
+    @discardableResult
+    func toggleZoomFocusedWindow() -> Bool {
+        windowTiler.toggleZoomFocusedWindow()
+    }
+
+    func scriptTileWindows(layout: RemoteTmuxLayout?) -> Bool {
+        tileFocusedMonitor(layout: layout)
+    }
+
+    func scriptCloseRemoteTmux(
+        host: String,
+        completion: @escaping (Int, String?) -> Void
+    ) {
+        let terminal = resolvedTerminalForScript(host: host)
+        remoteTmuxLauncher.closeHostWindows(host: host, terminal: terminal, completion: completion)
+    }
+
+    func scriptOpenRemoteTmux(
+        host: String,
+        displayArg: Any?,
+        layout: RemoteTmuxLayout?,
+        explicitSessions: [String]?,
+        completion: @escaping (Result<String, Error>) -> Void
+    ) {
+        let spaces = currentSpaces.filter { !$0.isFullScreen }
+        let displays = RemoteTmuxDisplayResolver.resolveDisplays(
+            from: spaces, screens: RemoteTmuxDisplayResolver.currentScreens()
+        )
+        let preset = RemoteTmuxViewModel.loadHostPresets()[host]
+
+        let targetDisplayID: String?
+        if let num = displayArg as? NSNumber {
+            let idx = num.intValue - 1
+            guard idx >= 0, idx < displays.count else {
+                completion(.failure(RemoteTmuxServiceError.sshFailed(
+                    message: "Display \(num.intValue) not found (\(displays.count) connected)."
+                )))
+                return
+            }
+            targetDisplayID = displays[idx].displayID
+        } else if let nameQuery = displayArg as? String {
+            let trimmed = nameQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let matched = displays.first(where: {
+                $0.name.localizedCaseInsensitiveContains(trimmed)
+            }) else {
+                let available = displays.map(\.name).joined(separator: ", ")
+                completion(.failure(RemoteTmuxServiceError.sshFailed(
+                    message: "Display matching \"\(trimmed)\" not found (available: \(available))."
+                )))
+                return
+            }
+            targetDisplayID = matched.displayID
+        } else if let savedDisplay = preset?.displayID,
+                  displays.contains(where: { $0.displayID == savedDisplay }) {
+            targetDisplayID = savedDisplay
+        } else {
+            targetDisplayID = SwitchOrchestrator.focusedDisplayID(from: spaces) ?? displays.first?.displayID
+        }
+
+        let displaySpaces = targetDisplayID.map { did in spaces.filter { $0.displayID == did } } ?? spaces
+        let targetSpace = displaySpaces.first(where: \.isCurrentSpace) ?? displaySpaces.first
+        let chosenLayout = layout
+            ?? preset.flatMap { RemoteTmuxLayout(rawValue: $0.layoutRawValue) }
+            ?? .autoGrid
+        let terminal = resolvedTerminalForScript(host: host)
+        let renameSpace = preset?.renameSpace ?? false
+
+        let launch: ([String]) -> Void = { [weak self] sessionNames in
+            guard let self else { return }
+            guard !sessionNames.isEmpty else {
+                completion(.failure(RemoteTmuxServiceError.sshFailed(
+                    message: "No active tmux sessions found on \(host)."
+                )))
+                return
+            }
+            let request = RemoteTmuxLaunchRequest(
+                host: host,
+                sessionNames: sessionNames,
+                createIfMissing: false,
+                terminal: terminal,
+                layout: chosenLayout,
+                targetSpace: targetSpace,
+                renameTargetSpace: renameSpace,
+                reuseExistingWindows: true
+            )
+            self.remoteTmuxLauncher.launchAndTile(
+                request: request,
+                switchToSpace: { [weak self] space in
+                    self?.statusBar.switchToTargetSpace(space) ?? false
+                },
+                renameSpace: { [weak self] space, name in
+                    self?.statusBar.renameTargetSpace(space, to: name)
+                },
+                onStatus: { _ in },
+                completion: { result in
+                    if let errorMessage = result.errorMessage {
+                        completion(.failure(RemoteTmuxServiceError.sshFailed(message: errorMessage)))
+                    } else {
+                        completion(.success(result.summaryText))
+                    }
+                }
+            )
+        }
+
+        if let explicitSessions, !explicitSessions.isEmpty {
+            launch(explicitSessions)
+            return
+        }
+
+        remoteTmuxService.fetchSessions(host: host) { result in
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success(let fetched):
+                let defaults = UserDefaults.standard
+                let threshold = StaleThreshold(
+                    rawValue: defaults.integer(forKey: "remoteTmuxStaleThresholdHours")
+                ) ?? .sevenDays
+                let maxSelect: SessionMaxAutoSelect
+                if defaults.object(forKey: "remoteTmuxMaxAutoSelect") != nil,
+                   let saved = SessionMaxAutoSelect(
+                    rawValue: defaults.integer(forKey: "remoteTmuxMaxAutoSelect")
+                   ) {
+                    maxSelect = saved
+                } else {
+                    maxSelect = .six
+                }
+                let selectedSet = RemoteTmuxSessionSelector.defaultSelection(
+                    from: fetched, staleThreshold: threshold, maxAutoSelect: maxSelect
+                )
+                let ordered = fetched.filter { selectedSet.contains($0.name) }.map(\.name)
+                let fallback = fetched.prefix(maxSelect == .unlimited ? fetched.count : maxSelect.rawValue)
+                    .map(\.name)
+                launch(ordered.isEmpty ? Array(fallback) : ordered)
+            }
+        }
+    }
+
+    private func resolvedTerminalForScript(host: String) -> RemoteTerminalApp {
+        if let raw = RemoteTmuxViewModel.loadHostPresets()[host]?.terminalRawValue,
+           let app = RemoteTerminalApp(rawValue: raw), app.isInstalled {
+            return app
+        }
+        if let raw = UserDefaults.standard.string(forKey: "remoteTmuxTerminal"),
+           let app = RemoteTerminalApp(rawValue: raw), app.isInstalled {
+            return app
+        }
+        return RemoteTerminalApp.preferredDefault()
     }
 
     // MARK: - AppleScript Properties

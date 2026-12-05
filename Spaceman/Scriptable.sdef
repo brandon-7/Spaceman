@@ -100,6 +100,44 @@
             </parameter>
         </command>
 
+        <command name="open remote tmux" code="smsurtmx"
+                 description="Discover and tile remote SSH tmux sessions onto a monitor and Space">
+            <cocoa class="Spaceman.OpenRemoteTmuxCommand" />
+            <direct-parameter type="text"
+                              description="SSH host alias or user@host (for example: &quot;p26&quot;)"/>
+            <parameter name="on display" code="SmDp" optional="yes"
+                       description="Target display by 1-based number or partial monitor name (for example: &quot;LG&quot;)">
+                <cocoa key="display"/>
+                <type type="integer"/>
+                <type type="text"/>
+            </parameter>
+            <parameter name="using layout" code="SmLy" type="text" optional="yes"
+                       description="Tiling layout: grid, master, columns, or rows">
+                <cocoa key="layout"/>
+            </parameter>
+            <parameter name="sessions" code="SmSs" type="text" optional="yes"
+                       description="Optional comma-separated tmux session names (default: recently active sessions)">
+                <cocoa key="sessions"/>
+            </parameter>
+            <result type="text" description="Summary of opened, reused, and tiled windows"/>
+        </command>
+
+        <command name="close remote tmux" code="smsurtcl"
+                 description="Close all local terminal windows tagged for a remote SSH host">
+            <cocoa class="Spaceman.CloseRemoteTmuxCommand" />
+            <direct-parameter type="text" description="SSH host alias (for example: &quot;p26&quot;)"/>
+            <result type="integer" description="Number of windows closed"/>
+        </command>
+
+        <command name="tile windows" code="smsutile"
+                 description="Tile all visible windows on the focused monitor">
+            <cocoa class="Spaceman.TileWindowsCommand" />
+            <parameter name="using layout" code="SmLy" type="text" optional="yes"
+                       description="Tiling layout: grid, master, columns, or rows (default: cycle layouts)">
+                <cocoa key="layout"/>
+            </parameter>
+        </command>
+
         <class name="application" code="capp" description="The Spaceman application">
             <cocoa class="NSApplication"/>
             <property name="current space number" code="SpNo" type="integer" access="r"

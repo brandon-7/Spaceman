@@ -151,6 +151,16 @@ struct PreferencesView: View {
                 Spacer()
                 KeyboardShortcuts.Recorder(for: .remoteTmux)
             }
+            HStack {
+                Text("Shortcut to tile windows on focused monitor")
+                Spacer()
+                KeyboardShortcuts.Recorder(for: .tileMonitor)
+            }
+            HStack {
+                Text("Shortcut to zoom / unzoom focused window")
+                Spacer()
+                KeyboardShortcuts.Recorder(for: .zoomWindow)
+            }
             preferencesShortcutRecorder
         }
         .padding()

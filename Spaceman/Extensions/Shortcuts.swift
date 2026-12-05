@@ -27,6 +27,12 @@ extension KeyboardShortcuts.Name {
     static let remoteTmux = Self(
         "remoteTmux",
         default: .init(.t, modifiers: [.control, .option, .command]))
+    static let tileMonitor = Self(
+        "tileMonitor",
+        default: .init(.l, modifiers: [.control, .option, .command]))
+    static let zoomWindow = Self(
+        "zoomWindow",
+        default: .init(.z, modifiers: [.control, .option, .command]))
     static let switchUp = Self(
         "switchUp",
         default: .init(.upArrow, modifiers: [.control, .command]))

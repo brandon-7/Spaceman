@@ -427,4 +427,149 @@ final class RemoteTmuxTests: XCTestCase {
         XCTAssertEqual(model.spacesOnSelectedDisplay.map(\.spaceID), ["3"])
         XCTAssertEqual(model.targetSpace?.displayID, "D2")
     }
+
+    // MARK: - Pane Paths, Capture Preview & Per-Host Presets
+
+    func testPanePathShorteningAndThreeFieldParsing() {
+        XCTAssertEqual(TmuxSessionInfo.shortenRemotePath("/home/brandon"), "~")
+        XCTAssertEqual(TmuxSessionInfo.shortenRemotePath("/home/brandon/src/Spaceman/"), "~/src/Spaceman")
+        XCTAssertEqual(TmuxSessionInfo.shortenRemotePath("/Users/brandon/a/b/c/proj"), "…/c/proj")
+        XCTAssertEqual(TmuxSessionInfo.shortenRemotePath("/var/log"), "/var/log")
+
+        let output = """
+        19::|::2::|::1::|::1796235907::|::1796418040
+        ---SPACEMAN_TMUX_PANES---
+        19::|::bash::|::/home/brandon
+        19::|::agy::|::/home/brandon/src/Spaceman
+        """
+        let sessions = RemoteTmuxService.parseTmuxSessions(output)
+        XCTAssertEqual(sessions.count, 1)
+        XCTAssertEqual(sessions[0].paneCommandsSummary, "agy · bash")
+        // Concrete repo path preferred over bare home directory
+        XCTAssertEqual(sessions[0].primaryFolderSummary, "~/src/Spaceman")
+    }
+
+    func testTrimPanePreviewAndCaptureArguments() {
+        let args = RemoteTmuxService.buildCapturePaneArguments(host: "p26", session: "19")
+        XCTAssertTrue((args.last ?? "").contains("tmux capture-pane -p -t '=19:'"))
+
+        let raw = "\n\nline 1\nline 2\nline 3\n   \n\n"
+        XCTAssertEqual(RemoteTmuxService.trimPanePreview(raw, maxLines: 2), "line 2\nline 3")
+        XCTAssertEqual(RemoteTmuxService.trimPanePreview("  \n\n "), "(empty pane)")
+    }
+
+    func testPerHostPresetSavedAndRestoredAcrossHosts() throws {
+        let suiteName = "RemoteTmuxTests-Presets-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let spaces = [
+            Space(displayID: "LG", spaceID: "7", spaceName: "2ND", spaceNumber: 7,
+                  spaceLabel: "1", isCurrentSpace: true, isFullScreen: false),
+            Space(displayID: "GP", spaceID: "8", spaceName: "Vert", spaceNumber: 8,
+                  spaceLabel: "1", isCurrentSpace: true, isFullScreen: false)
+        ]
+        let screens = [
+            ScreenDescriptor(displayID: "LG", localizedName: "LG ULTRAGEAR+",
+                             frame: CGRect(x: 0, y: 0, width: 2560, height: 1440), isMain: true),
+            ScreenDescriptor(displayID: "GP", localizedName: "GP27-FUS",
+                             frame: CGRect(x: 2560, y: 0, width: 1440, height: 2560), isMain: false)
+        ]
+
+        let model = RemoteTmuxViewModel(
+            spaces: spaces, focusedDisplayID: "LG", screens: screens, defaults: defaults, initialHosts: []
+        )
+
+        // Configure p26 -> LG + Auto Grid
+        model.hostInput = "p26"
+        model.selectedDisplayID = "LG"
+        model.selectedLayout = .autoGrid
+        model.saveCurrentHostPreset()
+
+        // Configure a24 -> GP27-FUS + Rows
+        model.hostInput = "a24"
+        model.selectedDisplayID = "GP"
+        model.selectedLayout = .rows
+        model.saveCurrentHostPreset()
+
+        // Switching back to p26 restores LG + Auto Grid
+        model.restorePreset(for: "p26")
+        XCTAssertEqual(model.selectedDisplayID, "LG")
+        XCTAssertEqual(model.selectedLayout, .autoGrid)
+
+        // Switching to a24 restores GP + Rows
+        model.restorePreset(for: "a24")
+        XCTAssertEqual(model.selectedDisplayID, "GP")
+        XCTAssertEqual(model.selectedLayout, .rows)
+    }
+
+    // MARK: - WindowTiler & Fork GitHub Releases Updater
+
+    func testWindowTilerCycleAndLayoutParsing() {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        let first = WindowTiler.nextCycleLayout(
+            lastDisplayID: nil, currentDisplayID: "D1", lastTime: .distantPast, now: start, lastIndex: -1
+        )
+        XCTAssertEqual(first.layout, .autoGrid)
+
+        let second = WindowTiler.nextCycleLayout(
+            lastDisplayID: "D1", currentDisplayID: "D1", lastTime: start,
+            now: start.addingTimeInterval(2), lastIndex: first.index
+        )
+        XCTAssertEqual(second.layout, .masterStack)
+
+        // Switching displays or waiting >8s resets to autoGrid
+        let reset = WindowTiler.nextCycleLayout(
+            lastDisplayID: "D1", currentDisplayID: "D2", lastTime: start,
+            now: start.addingTimeInterval(1), lastIndex: second.index
+        )
+        XCTAssertEqual(reset.layout, .autoGrid)
+
+        XCTAssertEqual(WindowTiler.parseLayoutName("master"), .masterStack)
+        XCTAssertEqual(WindowTiler.parseLayoutName("COLS"), .columns)
+        XCTAssertEqual(WindowTiler.parseLayoutName("rows"), .rows)
+        XCTAssertEqual(WindowTiler.parseLayoutName("grid"), .autoGrid)
+        XCTAssertNil(WindowTiler.parseLayoutName("unknown"))
+    }
+
+    func testGitHubReleaseUpdaterParsesAndComparesCommits() throws {
+        let json = """
+        {
+          "tag_name": "workspace-hotkeys-9e54ee2",
+          "name": "Spaceman (Remote Tmux — 9e54ee2)",
+          "body": "## What's New\\n- Remote Tmux",
+          "html_url": "https://github.com/brandon-7/Spaceman/releases/tag/workspace-hotkeys-9e54ee2",
+          "published_at": "2026-12-04T21:44:00Z",
+          "assets": [
+            {
+              "name": "Spaceman-workspace-grid-universal.zip",
+              "browser_download_url": "https://github.com/brandon-7/Spaceman/releases/download/workspace-hotkeys-9e54ee2/Spaceman-workspace-grid-universal.zip"
+            }
+          ]
+        }
+        """
+        let data = try XCTUnwrap(json.data(using: .utf8))
+        let release = try XCTUnwrap(GitHubReleaseUpdater.parseLatestReleaseJSON(data))
+
+        XCTAssertEqual(release.tagName, "workspace-hotkeys-9e54ee2")
+        XCTAssertEqual(release.commitShortSHA, "9e54ee2")
+        XCTAssertEqual(release.badgeLabel, "9e54ee2")
+        XCTAssertEqual(release.downloadURL?.lastPathComponent, "Spaceman-workspace-grid-universal.zip")
+
+        let earlierBuild = ISO8601DateFormatter().date(from: "2026-12-04T20:00:00Z")
+        let laterBuild = ISO8601DateFormatter().date(from: "2026-12-04T22:00:00Z")
+
+        // Same commit -> up to date
+        XCTAssertFalse(GitHubReleaseUpdater.isNewer(
+            release: release, currentCommit: "9e54ee2", currentBuildDate: earlierBuild
+        ))
+        // Different commit & release published after build -> update available
+        XCTAssertTrue(GitHubReleaseUpdater.isNewer(
+            release: release, currentCommit: "ace4dc0", currentBuildDate: earlierBuild
+        ))
+        // Different commit, but local build is newer than published release -> up to date
+        XCTAssertFalse(GitHubReleaseUpdater.isNewer(
+            release: release, currentCommit: "deadbeef", currentBuildDate: laterBuild
+        ))
+    }
 }

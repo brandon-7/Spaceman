@@ -28,6 +28,9 @@
 		7A1C0DE0A1B2C3D4E5F60046 /* RemoteTmuxLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60045 /* RemoteTmuxLauncher.swift */; };
 		7A1C0DE0A1B2C3D4E5F60048 /* RemoteTmuxViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60047 /* RemoteTmuxViewModel.swift */; };
 		7A1C0DE0A1B2C3D4E5F6004A /* RemoteTmuxView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60049 /* RemoteTmuxView.swift */; };
+		7A1C0DE0A1B2C3D4E5F60052 /* WindowTiler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60051 /* WindowTiler.swift */; };
+		7A1C0DE0A1B2C3D4E5F60054 /* RemoteTmuxCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60053 /* RemoteTmuxCommands.swift */; };
+		7A1C0DE0A1B2C3D4E5F60056 /* GitHubReleaseUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60055 /* GitHubReleaseUpdater.swift */; };
 		709A151B3432769701825254 /* SpaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0F9A49EF2025B97049F7053 /* SpaceTests.swift */; };
 		7A1C0DE0A1B2C3D4E5F60014 /* WorkspaceHotkeysTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60013 /* WorkspaceHotkeysTests.swift */; };
 		7A1C0DE0A1B2C3D4E5F60004 /* WindowMoverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0A1B2C3D4E5F60003 /* WindowMoverTests.swift */; };
@@ -136,6 +139,9 @@
 		7A1C0DE0A1B2C3D4E5F60045 /* RemoteTmuxLauncher.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RemoteTmuxLauncher.swift; sourceTree = "<group>"; };
 		7A1C0DE0A1B2C3D4E5F60047 /* RemoteTmuxViewModel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RemoteTmuxViewModel.swift; sourceTree = "<group>"; };
 		7A1C0DE0A1B2C3D4E5F60049 /* RemoteTmuxView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RemoteTmuxView.swift; sourceTree = "<group>"; };
+		7A1C0DE0A1B2C3D4E5F60051 /* WindowTiler.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WindowTiler.swift; sourceTree = "<group>"; };
+		7A1C0DE0A1B2C3D4E5F60053 /* RemoteTmuxCommands.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RemoteTmuxCommands.swift; sourceTree = "<group>"; };
+		7A1C0DE0A1B2C3D4E5F60055 /* GitHubReleaseUpdater.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GitHubReleaseUpdater.swift; sourceTree = "<group>"; };
 		719549613DB6F90CC9C0CA21 /* SpacemanTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SpacemanTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		83aceb7abcc84df3a6e43b0e /* DisplayOrderingTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = DisplayOrderingTests.swift; path = SpacemanTests/DisplayOrderingTests.swift; sourceTree = "<group>"; };
 		8DCE20A6B4C0E9E494935DB8 /* SpaceFilter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpaceFilter.swift; sourceTree = "<group>"; };
@@ -389,6 +395,9 @@
 				7A1C0DE0A1B2C3D4E5F60021 /* WorkspaceWindowInventory.swift */,
 				7A1C0DE0A1B2C3D4E5F60043 /* RemoteTmuxService.swift */,
 				7A1C0DE0A1B2C3D4E5F60045 /* RemoteTmuxLauncher.swift */,
+				7A1C0DE0A1B2C3D4E5F60051 /* WindowTiler.swift */,
+				7A1C0DE0A1B2C3D4E5F60053 /* RemoteTmuxCommands.swift */,
+				7A1C0DE0A1B2C3D4E5F60055 /* GitHubReleaseUpdater.swift */,
 				E76371212FB273BC00D05885 /* SwitchStrategizer.swift */,
 			);
 			path = Helpers;
@@ -478,6 +487,7 @@
 				E87334E1256B51CF0012586E /* Sources */,
 				E87334E2256B51CF0012586E /* Frameworks */,
 				E87334E3256B51CF0012586E /* Resources */,
+				7A1C0DE0A1B2C3D4E5F60059 /* Stamp Git Commit */,
 				E7F0A0012F0C000000000001 /* SwiftLint */,
 			);
 			buildRules = (
@@ -563,6 +573,25 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		7A1C0DE0A1B2C3D4E5F60059 /* Stamp Git Commit */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Stamp Git Commit";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "PLIST=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\nif [ -f \"$PLIST\" ]; then\n  SHA=$(git -C \"${SRCROOT}\" rev-parse --short HEAD 2>/dev/null || true)\n  TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)\n  if [ -n \"$SHA\" ]; then\n    /usr/libexec/PlistBuddy -c \"Delete :SpacemanGitCommit\" \"$PLIST\" 2>/dev/null || true\n    /usr/libexec/PlistBuddy -c \"Add :SpacemanGitCommit string $SHA\" \"$PLIST\"\n  fi\n  /usr/libexec/PlistBuddy -c \"Delete :SpacemanBuildTimestamp\" \"$PLIST\" 2>/dev/null || true\n  /usr/libexec/PlistBuddy -c \"Add :SpacemanBuildTimestamp string $TS\" \"$PLIST\"\nfi\n";
+		};
 		E7F0A0012F0C000000000001 /* SwiftLint */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -637,6 +666,9 @@
 				7A1C0DE0A1B2C3D4E5F60046 /* RemoteTmuxLauncher.swift in Sources */,
 				7A1C0DE0A1B2C3D4E5F60048 /* RemoteTmuxViewModel.swift in Sources */,
 				7A1C0DE0A1B2C3D4E5F6004A /* RemoteTmuxView.swift in Sources */,
+				7A1C0DE0A1B2C3D4E5F60052 /* WindowTiler.swift in Sources */,
+				7A1C0DE0A1B2C3D4E5F60054 /* RemoteTmuxCommands.swift in Sources */,
+				7A1C0DE0A1B2C3D4E5F60056 /* GitHubReleaseUpdater.swift in Sources */,
 				E74906062FD601300026B8D5 /* LegacyMigrations.swift in Sources */,
 				E70044AC2E7F6584001C7295 /* RowLayout.swift in Sources */,
 				E73504B42CAD14BE007F62B5 /* IconWidth.swift in Sources */,

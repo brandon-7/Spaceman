@@ -67,6 +67,7 @@ Quick reference for every keyboard shortcut, overlay control, menu action, and A
 | **Arrow icon** *(Stale)* | **Peek** — open that single session without closing the panel |
 | **Trash icon** *(Stale)* | **Kill** — run `tmux kill-session` on the remote host (with confirmation) |
 | **Monitor / Space / Layout** | Pick destination monitor, Space, and layout *(remembered per host)* |
+| **Transport (`Auto (et → ssh)`)** | Defaults to Eternal Terminal (`et`) with automatic cached per-host fallback to `ssh` (and a **Retry et** link if cached as unavailable) |
 | **Close N Open** | Close local `[host:*]` terminal windows (remote tmux sessions stay alive) |
 | **`↩`** (**Open & Tile / Re-tile**) | Open missing sessions, reuse open ones, and tile on target monitor |
 

@@ -15,6 +15,7 @@ struct RemoteTmuxLaunchRequest {
     let sessionNames: [String]
     let createIfMissing: Bool
     let terminal: RemoteTerminalApp
+    let transport: RemoteTransport
     let layout: RemoteTmuxLayout
     let targetSpace: Space?
     let renameTargetSpace: Bool
@@ -25,6 +26,7 @@ struct RemoteTmuxLaunchResult {
     let openedCount: Int
     let reusedCount: Int
     let tiledCount: Int
+    let resolvedTransport: ResolvedTransport
     let accessibilityMissing: Bool
     let errorMessage: String?
 
@@ -34,7 +36,7 @@ struct RemoteTmuxLaunchResult {
         }
         var parts: [String] = []
         if openedCount > 0 {
-            parts.append("Opened \(openedCount)")
+            parts.append("Opened \(openedCount) (\(resolvedTransport.displayName))")
         }
         if reusedCount > 0 {
             parts.append("reused \(reusedCount)")
@@ -197,6 +199,7 @@ final class RemoteTmuxLauncher {
         host: String,
         session: String,
         terminal: RemoteTerminalApp,
+        transport: RemoteTransport = .auto,
         completion: @escaping (String?) -> Void
     ) {
         let trimmedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -206,13 +209,43 @@ final class RemoteTmuxLauncher {
         }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
+            let etPath = RemoteTmuxService.etExecutablePath()
+            let resolved = self.resolveLaunchTransport(
+                preference: transport, host: trimmedHost, etPath: etPath, onStatus: { _ in }
+            )
             let command = RemoteTmuxService.buildAttachCommand(
-                host: trimmedHost, session: session, createIfMissing: false
+                host: trimmedHost,
+                session: session,
+                createIfMissing: false,
+                transport: resolved,
+                etPath: etPath,
+                fallbackToSSH: transport == .auto && resolved == .et
             )
             let tag = RemoteTmuxService.windowTag(host: trimmedHost, session: session)
             let error = self.openTerminalWindow(terminal: terminal, command: command, windowTag: tag)
             DispatchQueue.main.async { completion(error) }
         }
+    }
+
+    private func resolveLaunchTransport(
+        preference: RemoteTransport,
+        host: String,
+        etPath: String?,
+        onStatus: @escaping (String) -> Void
+    ) -> ResolvedTransport {
+        let cached = RemoteTmuxService.cachedETSupport(for: host)
+        return RemoteTmuxService.resolveTransport(
+            preference: preference,
+            etPath: etPath,
+            cachedSupport: cached,
+            probe: {
+                DispatchQueue.main.async { onStatus("Checking et on \(host)…") }
+                return RemoteTmuxService.probeETSupportSync(host: host, etPath: etPath)
+            },
+            recordResult: { supported in
+                RemoteTmuxService.setCachedETSupport(supported, for: host)
+            }
+        )
     }
 
     // MARK: - Launch & Tile Workflow
@@ -229,6 +262,7 @@ final class RemoteTmuxLauncher {
             DispatchQueue.main.async {
                 completion(RemoteTmuxLaunchResult(
                     openedCount: 0, reusedCount: 0, tiledCount: 0,
+                    resolvedTransport: .ssh,
                     accessibilityMissing: false, errorMessage: "No sessions selected."
                 ))
             }
@@ -298,7 +332,22 @@ final class RemoteTmuxLauncher {
             }
         }
 
-        // 3. Open missing sessions in the selected terminal app.
+        // 3. Resolve transport (`et` by default with cached per-host fallback to `ssh`) only if opening new windows.
+        let needsNewWindow = request.sessionNames.contains { reusableBySession[$0] == nil }
+        let etPath = RemoteTmuxService.etExecutablePath()
+        let resolvedTransport: ResolvedTransport
+        if needsNewWindow {
+            resolvedTransport = resolveLaunchTransport(
+                preference: request.transport,
+                host: host,
+                etPath: etPath,
+                onStatus: onStatus
+            )
+        } else {
+            resolvedTransport = (request.transport == .ssh || etPath == nil) ? .ssh : .et
+        }
+
+        // 4. Open missing sessions in the selected terminal app.
         var openedCount = 0
         var reusedCount = 0
         var launchError: String?
@@ -310,13 +359,16 @@ final class RemoteTmuxLauncher {
             }
 
             DispatchQueue.main.async {
-                onStatus("Opening \(host):\(session)…")
+                onStatus("Opening \(host):\(session) (\(resolvedTransport.displayName))…")
             }
 
             let command = RemoteTmuxService.buildAttachCommand(
                 host: host,
                 session: session,
-                createIfMissing: request.createIfMissing
+                createIfMissing: request.createIfMissing,
+                transport: resolvedTransport,
+                etPath: etPath,
+                fallbackToSSH: request.transport == .auto && resolvedTransport == .et
             )
             let tag = RemoteTmuxService.windowTag(host: host, session: session)
 
@@ -344,6 +396,7 @@ final class RemoteTmuxLauncher {
                 openedCount: openedCount,
                 reusedCount: reusedCount,
                 tiledCount: 0,
+                resolvedTransport: resolvedTransport,
                 accessibilityMissing: true,
                 errorMessage: openedCount == 0 && reusedCount == 0 ? launchError : nil
             )
@@ -351,7 +404,7 @@ final class RemoteTmuxLauncher {
             return
         }
 
-        // 4. Wait for newly launched windows to appear and match them in requested session order.
+        // 5. Wait for newly launched windows to appear and match them in requested session order.
         DispatchQueue.main.async { onStatus("Tiling \(request.sessionNames.count) windows…") }
         let matchedWindows = waitForWindows(
             host: host,
@@ -362,7 +415,7 @@ final class RemoteTmuxLauncher {
             reusableBySession: reusableBySession
         )
 
-        // 5. Compute AX frames on the target display and tile all matched windows.
+        // 6. Compute AX frames on the target display and tile all matched windows.
         let tiledCount = tileWindows(
             matchedWindows,
             layout: request.layout,
@@ -374,14 +427,15 @@ final class RemoteTmuxLauncher {
             openedCount: openedCount,
             reusedCount: reusedCount,
             tiledCount: tiledCount,
+            resolvedTransport: resolvedTransport,
             accessibilityMissing: false,
             errorMessage: openedCount == 0 && reusedCount == 0 ? launchError : nil
         )
         Self.log.notice(
             """
-            launch host=\(host, privacy: .public) opened=\(openedCount, privacy: .public) \
-            reused=\(reusedCount, privacy: .public) matched=\(matchedWindows.count, privacy: .public) \
-            tiled=\(tiledCount, privacy: .public)
+            launch host=\(host, privacy: .public) transport=\(resolvedTransport.rawValue, privacy: .public) \
+            opened=\(openedCount, privacy: .public) reused=\(reusedCount, privacy: .public) \
+            matched=\(matchedWindows.count, privacy: .public) tiled=\(tiledCount, privacy: .public)
             """
         )
         DispatchQueue.main.async { completion(result) }

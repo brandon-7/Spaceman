@@ -572,4 +572,130 @@ final class RemoteTmuxTests: XCTestCase {
             release: release, currentCommit: "deadbeef", currentBuildDate: laterBuild
         ))
     }
+
+    // MARK: - Eternal Terminal (et) Default, Fallback & Caching
+
+    func testResolveTransportDefaultsToETAndCachesSuccessAndFailure() {
+        var probeCount = 0
+        var recorded: Bool?
+
+        // First run (unknown) where et succeeds -> probes once, caches true, returns .et
+        let first = RemoteTmuxService.resolveTransport(
+            preference: .auto,
+            etPath: "/opt/homebrew/bin/et",
+            cachedSupport: nil,
+            probe: { probeCount += 1; return true },
+            recordResult: { recorded = $0 }
+        )
+        XCTAssertEqual(first, .et)
+        XCTAssertEqual(probeCount, 1)
+        XCTAssertEqual(recorded, true)
+
+        // Cached success -> returns .et without probing again
+        let cachedSuccess = RemoteTmuxService.resolveTransport(
+            preference: .auto,
+            etPath: "/opt/homebrew/bin/et",
+            cachedSupport: true,
+            probe: { probeCount += 1; return false },
+            recordResult: { recorded = $0 }
+        )
+        XCTAssertEqual(cachedSuccess, .et)
+        XCTAssertEqual(probeCount, 1)
+
+        // First run (unknown) where et fails -> probes once, caches false, falls back to .ssh
+        recorded = nil
+        let failed = RemoteTmuxService.resolveTransport(
+            preference: .auto,
+            etPath: "/opt/homebrew/bin/et",
+            cachedSupport: nil,
+            probe: { probeCount += 1; return false },
+            recordResult: { recorded = $0 }
+        )
+        XCTAssertEqual(failed, .ssh)
+        XCTAssertEqual(probeCount, 2)
+        XCTAssertEqual(recorded, false)
+
+        // Cached failure -> skips probe and returns .ssh immediately
+        let cachedFailure = RemoteTmuxService.resolveTransport(
+            preference: .auto,
+            etPath: "/opt/homebrew/bin/et",
+            cachedSupport: false,
+            probe: { probeCount += 1; return true },
+            recordResult: { recorded = $0 }
+        )
+        XCTAssertEqual(cachedFailure, .ssh)
+        XCTAssertEqual(probeCount, 2)
+
+        // Missing local et binary -> falls back to .ssh without probing or poisoning cache
+        recorded = nil
+        let missingBinary = RemoteTmuxService.resolveTransport(
+            preference: .auto,
+            etPath: nil,
+            cachedSupport: nil,
+            probe: { probeCount += 1; return true },
+            recordResult: { recorded = $0 }
+        )
+        XCTAssertEqual(missingBinary, .ssh)
+        XCTAssertEqual(probeCount, 2)
+        XCTAssertNil(recorded)
+
+        // Explicit .ssh override never probes
+        let forcedSSH = RemoteTmuxService.resolveTransport(
+            preference: .ssh,
+            etPath: "/opt/homebrew/bin/et",
+            cachedSupport: true,
+            probe: { probeCount += 1; return true },
+            recordResult: { recorded = $0 }
+        )
+        XCTAssertEqual(forcedSSH, .ssh)
+        XCTAssertEqual(probeCount, 2)
+    }
+
+    func testBuildAttachCommandForETWithSSHFallback() {
+        let etWithFallback = RemoteTmuxService.buildAttachCommand(
+            host: "a24",
+            session: "pnw",
+            createIfMissing: false,
+            transport: .et,
+            etPath: "/opt/homebrew/bin/et",
+            fallbackToSSH: true
+        )
+        XCTAssertTrue(etWithFallback.hasPrefix("'/opt/homebrew/bin/et' --command "))
+        XCTAssertTrue(etWithFallback.contains("tmux attach-session -t"))
+        XCTAssertTrue(etWithFallback.contains("=pnw"))
+        XCTAssertTrue(etWithFallback.contains(" || /usr/bin/ssh -t "))
+
+        let etOnly = RemoteTmuxService.buildAttachCommand(
+            host: "a24",
+            session: "pnw",
+            createIfMissing: false,
+            transport: .et,
+            etPath: "/opt/homebrew/bin/et",
+            fallbackToSSH: false
+        )
+        XCTAssertTrue(etOnly.hasPrefix("'/opt/homebrew/bin/et' --command "))
+        XCTAssertFalse(etOnly.contains(" || /usr/bin/ssh"))
+
+        // Probe output check
+        XCTAssertTrue(RemoteTmuxService.probeOutputIndicatesSuccess("banner\n__SPACEMAN_ET_OK__\nlogout", exitCode: 0))
+        XCTAssertFalse(RemoteTmuxService.probeOutputIndicatesSuccess("Connection refused", exitCode: 1))
+        XCTAssertFalse(RemoteTmuxService.probeOutputIndicatesSuccess("no marker", exitCode: 0))
+    }
+
+    func testPerHostETCachePersistenceAndRetryClear() throws {
+        let suiteName = "RemoteTmuxTests-ETCache-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        XCTAssertNil(RemoteTmuxService.cachedETSupport(for: "p26", defaults: defaults))
+        RemoteTmuxService.setCachedETSupport(true, for: "p26", defaults: defaults)
+        RemoteTmuxService.setCachedETSupport(false, for: "legacy-box", defaults: defaults)
+
+        XCTAssertEqual(RemoteTmuxService.cachedETSupport(for: "p26", defaults: defaults), true)
+        XCTAssertEqual(RemoteTmuxService.cachedETSupport(for: "legacy-box", defaults: defaults), false)
+
+        RemoteTmuxService.setCachedETSupport(nil, for: "legacy-box", defaults: defaults)
+        XCTAssertNil(RemoteTmuxService.cachedETSupport(for: "legacy-box", defaults: defaults))
+        XCTAssertEqual(RemoteTmuxService.cachedETSupport(for: "p26", defaults: defaults), true)
+    }
 }

@@ -99,6 +99,16 @@ struct RemoteTmuxView: View {
 
             Spacer()
 
+            Picker("", selection: $model.selectedTransport) {
+                ForEach(RemoteTransport.allCases) { transport in
+                    Text(transport.displayName).tag(transport)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .frame(width: 132)
+            .help("Connection transport: defaults to Eternal Terminal (et) with cached SSH fallback")
+
             Picker("", selection: $model.selectedTerminal) {
                 ForEach(model.availableTerminals) { app in
                     Text(app.displayName).tag(app)
@@ -106,7 +116,7 @@ struct RemoteTmuxView: View {
             }
             .labelsHidden()
             .pickerStyle(.menu)
-            .frame(width: 108)
+            .frame(width: 98)
             .help("Terminal app to open tmux sessions in")
         }
     }
@@ -870,6 +880,17 @@ struct RemoteTmuxView: View {
                 }
                 .buttonStyle(.link)
                 .foregroundColor(.orange)
+            } else if let badge = model.transportBadgeInfo {
+                HStack(spacing: 6) {
+                    badgePill(badge.label, color: badge.isET ? .green : .secondary)
+                    if badge.canRetryET {
+                        Button("Retry et") {
+                            model.retryETForCurrentHost()
+                        }
+                        .buttonStyle(.link)
+                        .font(.caption)
+                    }
+                }
             }
 
             Spacer()

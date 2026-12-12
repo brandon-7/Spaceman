@@ -451,6 +451,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ?? preset.flatMap { RemoteTmuxLayout(rawValue: $0.layoutRawValue) }
             ?? .autoGrid
         let terminal = resolvedTerminalForScript(host: host)
+        let transport = resolvedTransportForScript(host: host)
         let renameSpace = preset?.renameSpace ?? false
 
         let launch: ([String]) -> Void = { [weak self] sessionNames in
@@ -466,6 +467,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 sessionNames: sessionNames,
                 createIfMissing: false,
                 terminal: terminal,
+                transport: transport,
                 layout: chosenLayout,
                 targetSpace: targetSpace,
                 renameTargetSpace: renameSpace,
@@ -534,6 +536,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return app
         }
         return RemoteTerminalApp.preferredDefault()
+    }
+
+    private func resolvedTransportForScript(host: String) -> RemoteTransport {
+        if let raw = RemoteTmuxViewModel.loadHostPresets()[host]?.transportRawValue,
+           let transport = RemoteTransport(rawValue: raw) {
+            return transport
+        }
+        if let raw = UserDefaults.standard.string(forKey: "remoteTmuxTransport"),
+           let transport = RemoteTransport(rawValue: raw) {
+            return transport
+        }
+        return .auto
     }
 
     // MARK: - AppleScript Properties

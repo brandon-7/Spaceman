@@ -30,6 +30,7 @@ final class RemoteTmuxViewModel: ObservableObject {
     }
 
     private static let terminalKey = "remoteTmuxTerminal"
+    private static let transportKey = "remoteTmuxTransport"
     private static let layoutKey = "remoteTmuxLayout"
     private static let renameSpaceKey = "remoteTmuxRenameSpace"
     private static let reuseWindowsKey = "remoteTmuxReuseWindows"
@@ -77,6 +78,13 @@ final class RemoteTmuxViewModel: ObservableObject {
             if !isRestoringPreset { saveCurrentHostPreset() }
         }
     }
+    @Published var selectedTransport: RemoteTransport {
+        didSet {
+            defaults.set(selectedTransport.rawValue, forKey: Self.transportKey)
+            if !isRestoringPreset { saveCurrentHostPreset() }
+        }
+    }
+    @Published var cachedHostETSupport: Bool?
     @Published var selectedLayout: RemoteTmuxLayout {
         didSet {
             defaults.set(selectedLayout.rawValue, forKey: Self.layoutKey)
@@ -176,6 +184,13 @@ final class RemoteTmuxViewModel: ObservableObject {
             self.selectedTerminal = RemoteTerminalApp.preferredDefault()
         }
 
+        if let savedTransport = defaults.string(forKey: Self.transportKey),
+           let parsed = RemoteTransport(rawValue: savedTransport) {
+            self.selectedTransport = parsed
+        } else {
+            self.selectedTransport = .auto
+        }
+
         if let savedLayout = defaults.string(forKey: Self.layoutKey),
            let parsed = RemoteTmuxLayout(rawValue: savedLayout) {
             self.selectedLayout = parsed
@@ -208,6 +223,7 @@ final class RemoteTmuxViewModel: ObservableObject {
         if let mostRecent = loadedHosts.first(where: \.isRecent) {
             self.hostInput = mostRecent.alias
             self.restorePreset(for: mostRecent.alias)
+            self.refreshCachedETSupport(for: mostRecent.alias)
         }
     }
 
@@ -418,6 +434,45 @@ final class RemoteTmuxViewModel: ObservableObject {
         selectedSessionNames.removeAll()
     }
 
+    var isETInstalledLocally: Bool {
+        RemoteTmuxService.etExecutablePath() != nil
+    }
+
+    var transportBadgeInfo: (label: String, isET: Bool, canRetryET: Bool)? {
+        guard !trimmedHost.isEmpty else { return nil }
+        switch selectedTransport {
+        case .ssh:
+            return ("ssh", false, false)
+        case .et:
+            return isETInstalledLocally
+                ? ("et", true, false)
+                : ("et not installed · ssh", false, false)
+        case .auto:
+            guard isETInstalledLocally else {
+                return ("et not installed · ssh", false, false)
+            }
+            if let supported = cachedHostETSupport {
+                return supported
+                    ? ("et ready", true, false)
+                    : ("ssh (et failed)", false, true)
+            }
+            return ("et → ssh", true, false)
+        }
+    }
+
+    func refreshCachedETSupport(for hostOverride: String? = nil) {
+        let host = hostOverride ?? trimmedHost
+        cachedHostETSupport = RemoteTmuxService.cachedETSupport(for: host, defaults: defaults)
+    }
+
+    func retryETForCurrentHost() {
+        let host = trimmedHost
+        guard !host.isEmpty else { return }
+        RemoteTmuxService.setCachedETSupport(nil, for: host, defaults: defaults)
+        cachedHostETSupport = nil
+        selectedTransport = .auto
+    }
+
     // MARK: - Per-Host Presets
 
     static func loadHostPresets(defaults: UserDefaults = .standard) -> [String: RemoteHostPreset] {
@@ -469,6 +524,10 @@ final class RemoteTmuxViewModel: ObservableObject {
            term.isInstalled {
             selectedTerminal = term
         }
+        if let transportRaw = preset.transportRawValue,
+           let transport = RemoteTransport(rawValue: transportRaw) {
+            selectedTransport = transport
+        }
     }
 
     func saveCurrentHostPreset() {
@@ -479,7 +538,8 @@ final class RemoteTmuxViewModel: ObservableObject {
             spaceID: selectedSpaceID.isEmpty ? nil : selectedSpaceID,
             layoutRawValue: selectedLayout.rawValue,
             renameSpace: renameTargetSpace,
-            terminalRawValue: selectedTerminal.rawValue
+            terminalRawValue: selectedTerminal.rawValue,
+            transportRawValue: selectedTransport.rawValue
         )
         Self.saveHostPreset(preset, for: host, defaults: defaults)
     }
@@ -489,6 +549,7 @@ final class RemoteTmuxViewModel: ObservableObject {
     func selectHostAndFetch(_ alias: String) {
         hostInput = alias
         restorePreset(for: alias)
+        refreshCachedETSupport(for: alias)
         fetchSessions()
     }
 
@@ -500,6 +561,7 @@ final class RemoteTmuxViewModel: ObservableObject {
         }
 
         restorePreset(for: host)
+        refreshCachedETSupport(for: host)
         launchError = nil
         launchStatus = nil
         phase = .loading(host: host)
@@ -614,9 +676,11 @@ final class RemoteTmuxViewModel: ObservableObject {
         launcher.openSingleSession(
             host: host,
             session: session.name,
-            terminal: selectedTerminal
+            terminal: selectedTerminal,
+            transport: selectedTransport
         ) { [weak self] error in
             guard let self else { return }
+            self.refreshCachedETSupport(for: host)
             if let error {
                 self.launchError = error
             } else {
@@ -709,6 +773,7 @@ final class RemoteTmuxViewModel: ObservableObject {
             sessionNames: sessionNames,
             createIfMissing: createIfMissing,
             terminal: selectedTerminal,
+            transport: selectedTransport,
             layout: selectedLayout,
             targetSpace: targetSpace,
             renameTargetSpace: renameTargetSpace,
@@ -739,6 +804,7 @@ final class RemoteTmuxViewModel: ObservableObject {
                     self.launchError = nil
                 }
                 self.hosts = RemoteTmuxService.loadAvailableHosts(defaults: self.defaults)
+                self.refreshCachedETSupport(for: host)
                 self.refreshOpenSessions(for: host)
                 onComplete(result)
             }

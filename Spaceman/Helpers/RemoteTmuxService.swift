@@ -32,6 +32,8 @@ enum RemoteTmuxServiceError: LocalizedError, Equatable {
 final class RemoteTmuxService {
     private static let log = Logger(subsystem: Constants.AppInfo.bundleId, category: "remoteTmux")
     private static let recentHostsKey = "remoteTmuxRecentHosts"
+    private static let hostETSupportKey = "remoteTmuxHostETSupport"
+    private static let etProbeMarker = "__SPACEMAN_ET_OK__"
     private static let maxRecentHosts = 12
 
     private let lock = NSLock()
@@ -59,11 +61,158 @@ final class RemoteTmuxService {
             .replacingOccurrences(of: "\r", with: "\\r")
     }
 
-    /// Build the SSH command that attaches to (or creates) a remote tmux session.
+    /// Locate the local Eternal Terminal (`et`) binary, if installed.
+    static func etExecutablePath(searchPaths: [String]? = nil) -> String? {
+        let fileManager = FileManager.default
+        let candidates: [String]
+        if let searchPaths {
+            candidates = searchPaths
+        } else {
+            var paths = [
+                "/opt/homebrew/bin/et",
+                "/usr/local/bin/et",
+                "/usr/bin/et"
+            ]
+            if let envPath = ProcessInfo.processInfo.environment["PATH"] {
+                for dir in envPath.split(separator: ":") {
+                    paths.append(String(dir) + "/et")
+                }
+            }
+            candidates = paths
+        }
+        return candidates.first { fileManager.isExecutableFile(atPath: $0) }
+    }
+
+    // MARK: - Per-Host ET Capability Cache
+
+    /// Returns cached `et` availability for `host`, or `nil` if not probed yet.
+    static func cachedETSupport(for host: String, defaults: UserDefaults = .standard) -> Bool? {
+        let key = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty,
+              let dict = defaults.dictionary(forKey: hostETSupportKey) as? [String: Bool]
+        else { return nil }
+        return dict[key]
+    }
+
+    /// Persist or clear whether `et` succeeded for `host` so Spaceman doesn't keep retrying failures.
+    static func setCachedETSupport(
+        _ supported: Bool?,
+        for host: String,
+        defaults: UserDefaults = .standard
+    ) {
+        let key = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return }
+        var dict = (defaults.dictionary(forKey: hostETSupportKey) as? [String: Bool]) ?? [:]
+        if let supported {
+            dict[key] = supported
+        } else {
+            dict.removeValue(forKey: key)
+        }
+        defaults.set(dict, forKey: hostETSupportKey)
+    }
+
+    /// Pure transport decision engine: defaults to `et`, falls back to `ssh`, and remembers
+    /// per-host probe results so failing hosts aren't retried repeatedly.
+    static func resolveTransport(
+        preference: RemoteTransport,
+        etPath: String?,
+        cachedSupport: Bool?,
+        probe: () -> Bool,
+        recordResult: (Bool) -> Void
+    ) -> ResolvedTransport {
+        switch preference {
+        case .ssh:
+            return .ssh
+        case .et:
+            return etPath != nil ? .et : .ssh
+        case .auto:
+            guard etPath != nil else { return .ssh }
+            if let cachedSupport {
+                return cachedSupport ? .et : .ssh
+            }
+            let succeeded = probe()
+            recordResult(succeeded)
+            return succeeded ? .et : .ssh
+        }
+    }
+
+    /// Build arguments for probing whether `et` can connect end-to-end to `host`.
+    static func buildETProbeArguments(host: String) -> [String] {
+        [
+            "--no-persist",
+            "--silent",
+            "-o", "BatchMode=yes",
+            "-o", "ConnectTimeout=5",
+            "--command", "printf \(etProbeMarker)",
+            host
+        ]
+    }
+
+    static func probeOutputIndicatesSuccess(_ stdout: String, exitCode: Int32) -> Bool {
+        exitCode == 0 && stdout.contains(etProbeMarker)
+    }
+
+    /// Synchronously probe whether `et` connects to `host` within `timeout` seconds.
+    /// Safe to call from a background queue; terminates the child process if firewalled.
+    static func probeETSupportSync(
+        host: String,
+        etPath: String? = etExecutablePath(),
+        timeout: TimeInterval = 6.0
+    ) -> Bool {
+        let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let etPath else { return false }
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: etPath)
+        process.arguments = buildETProbeArguments(host: trimmed)
+
+        let stdoutPipe = Pipe()
+        let stderrPipe = Pipe()
+        process.standardOutput = stdoutPipe
+        process.standardError = stderrPipe
+        process.standardInput = FileHandle.nullDevice
+
+        let done = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in
+            done.signal()
+        }
+
+        do {
+            try process.run()
+        } catch {
+            let errMsg = error.localizedDescription
+            log.notice("et probe launch failed host=\(trimmed, privacy: .public): \(errMsg, privacy: .public)")
+            return false
+        }
+
+        if done.wait(timeout: .now() + timeout) == .timedOut {
+            if process.isRunning {
+                process.terminate()
+            }
+            log.notice("et probe timed out host=\(trimmed, privacy: .public)")
+            return false
+        }
+
+        let stdoutData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
+        let stdout = String(data: stdoutData, encoding: .utf8) ?? ""
+        let succeeded = probeOutputIndicatesSuccess(stdout, exitCode: process.terminationStatus)
+        log.notice(
+            """
+            et probe host=\(trimmed, privacy: .public) status=\(process.terminationStatus, privacy: .public) \
+            ok=\(succeeded, privacy: .public)
+            """
+        )
+        return succeeded
+    }
+
+    /// Build the command that attaches to (or creates) a remote tmux session over `et` or `ssh`.
     static func buildAttachCommand(
         host: String,
         session: String,
-        createIfMissing: Bool = false
+        createIfMissing: Bool = false,
+        transport: ResolvedTransport = .ssh,
+        etPath: String? = etExecutablePath(),
+        fallbackToSSH: Bool = false
     ) -> String {
         let remotePath = "PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\""
         let tmuxCommand: String
@@ -74,7 +223,7 @@ final class RemoteTmuxService {
             let exactTarget = "=\(session)"
             tmuxCommand = "\(remotePath) tmux attach-session -t \(shellQuote(exactTarget))"
         }
-        return [
+        let sshCommand = [
             "/usr/bin/ssh",
             "-t",
             "-o", "ServerAliveInterval=30",
@@ -82,6 +231,22 @@ final class RemoteTmuxService {
             shellQuote(host),
             shellQuote(tmuxCommand)
         ].joined(separator: " ")
+
+        guard transport == .et, let etPath else {
+            return sshCommand
+        }
+
+        let etCommand = [
+            shellQuote(etPath),
+            "--command",
+            shellQuote(tmuxCommand),
+            shellQuote(host)
+        ].joined(separator: " ")
+
+        if fallbackToSSH {
+            return "\(etCommand) || \(sshCommand)"
+        }
+        return etCommand
     }
 
     private static let fieldSeparator = "::|::"

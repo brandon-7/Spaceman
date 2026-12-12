@@ -151,6 +151,39 @@ enum SessionMaxAutoSelect: Int, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - Transport (Eternal Terminal / SSH)
+
+enum RemoteTransport: String, CaseIterable, Identifiable {
+    case auto
+    case et
+    case ssh
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .auto: return "Auto (et → ssh)"
+        case .et:   return "et"
+        case .ssh:  return "ssh"
+        }
+    }
+
+    var shortName: String {
+        switch self {
+        case .auto: return "Auto"
+        case .et:   return "et"
+        case .ssh:  return "ssh"
+        }
+    }
+}
+
+enum ResolvedTransport: String, Equatable {
+    case et
+    case ssh
+
+    var displayName: String { rawValue }
+}
+
 // MARK: - Display Options
 
 struct RemoteDisplayOption: Identifiable, Hashable {
@@ -272,6 +305,7 @@ struct RemoteHostPreset: Codable, Equatable {
     var layoutRawValue: String
     var renameSpace: Bool
     var terminalRawValue: String?
+    var transportRawValue: String?
 }
 
 struct TmuxSessionInfo: Identifiable, Hashable {

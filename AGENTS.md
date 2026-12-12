@@ -221,11 +221,15 @@ Key files: `RemoteTmuxModels.swift`, `RemoteTmuxService.swift`, `RemoteTmuxLaunc
 
 1. **Never use `\t` as a `tmux -F` delimiter.** `tmux` sanitizes control characters (including literal tabs) in `-F` format strings into `_`, collapsing all fields into one mangled string. Always use a printable ASCII delimiter (`::|::`) and verify against live `ssh <host> tmux list-sessions` output.
 2. **Fetch pane commands in the same SSH round trip.** Append `&& printf '\n---SPACEMAN_TMUX_PANES---\n' && tmux list-panes -a -F ...` to the `list-sessions` call so foreground command previews (`codex`, `python3`, etc.) add zero extra SSH latency, while preserving short-circuit exit codes when no tmux server is running.
-3. **Ghostty AppleScript conventions (Ghostty 1.4+):**
+3. **Eternal Terminal (`et`) 7.1+ flags & caching:**
+   - Never pass `-c` to `et` for commands — in `et` 7.1+, `-c` is the SSH cipher spec! Always use `--command <cmd> <host>`.
+   - Probe with `et --no-persist --silent -o BatchMode=yes -o ConnectTimeout=5 --command 'printf __SPACEMAN_ET_OK__' <host>` under a 6s timeout, and cache `[host: Bool]` in `UserDefaults` (`remoteTmuxHostETSupport`) so hosts without `etserver` immediately fall back to `ssh` without retrying on every launch.
+   - Keep `ssh` for non-interactive discovery/kill/`capture-pane` (binary-clean stdout without login banners); use `et` (with `|| ssh` safety net in `.auto` mode) for interactive terminal windows.
+4. **Ghostty AppleScript conventions (Ghostty 1.4+):**
    - `new surface configuration` (`command`, `wait after command`) executes `command` through a shell, and `name override` on `selected tab` and `focused terminal` locks the `[host:session]` title against remote shell/tmux OSC updates.
    - **Do not call `activate` inside the per-window launch loop** — activating Ghostty pulls macOS focus to whichever Space Ghostty already had a window on. Activate Ghostty once *after* AX tiling finishes.
    - When closing multiple Ghostty windows via AppleScript, collect stable `id of w` first and close by ID; mutating `every window` while iterating throws `-1719 Invalid index`.
-4. **Cross-monitor AX matching & tiling:**
+5. **Cross-monitor AX matching & tiling:**
    - macOS spawns newly created terminal windows on whichever monitor currently has focus, not necessarily the target monitor. Never filter newly created windows (`!preLaunchIDs.contains(win.windowID)`) by `targetSpaceID` before tiling.
    - Convert AppKit `NSScreen.visibleFrame` (bottom-left origin) to CG/AX coordinates (top-left origin of primary display) via `axY = primaryScreenHeight - visibleFrame.maxY` (monitors above primary have negative AX `y`).
    - Resolve the exact `NSScreen` for `targetSpace.displayID` via `CGDisplayGetDisplayIDFromUUID`, apply `setPosition` → `setSize` → `setPosition`, wait ~220ms for cross-display scaling and terminal character-cell snapping, then run a second pass + `kAXRaiseAction`.
